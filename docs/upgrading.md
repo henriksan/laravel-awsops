@@ -16,6 +16,16 @@ After upgrading:
 - if you scaffolded the AWS kit, run the `aws-infra.yml` workflow with mode `keep` to apply the
   module's changes.
 
+### 0.1 to 0.2
+
+- The console has a **Settings** page behind a new permission, `settings` (default ability
+  `infra_ops.settings`). Grant it to whoever may change infra mode, telemetry, APM and agent
+  limits; without it the page is hidden and nothing changes.
+- A value saved on that page wins over `config/ops.php` and env. A host that keeps its
+  settings in config and never uses the page sees no change.
+- New key `ops.settings.cache_store` (`OPS_SETTINGS_CACHE_STORE`): add it to a published
+  `config/ops.php` if the default cache store is not shared by every instance.
+
 ## Upgrading from the infra-ops module
 
 This package was extracted from an app-internal `infra-ops` module. A host that ran that

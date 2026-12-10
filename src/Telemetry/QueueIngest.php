@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace LaravelAwsOps\Telemetry;
 
 use Closure;
+use Illuminate\Container\Container as ContainerInstance;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Queue\Factory as QueueFactory;
 use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Support\Carbon;
 use Laravel\Nightwatch\Contracts\Ingest;
+use LaravelAwsOps\Settings\SettingsOverlay;
 use RuntimeException;
 use Throwable;
 
@@ -51,12 +53,18 @@ final class QueueIngest implements Ingest
     /** Nightwatch's buffer-full signal, stored only: a batch is never split. */
     private bool $digestWhenFull = true;
 
+    /** The Settings page's values this config was built from (SettingsOverlay::generation()). */
+    private int $settingsGeneration = 0;
+
     public function __construct(
         private readonly QueueFactory $queues,
-        private readonly TelemetryConfig $config,
-        private readonly TelemetrySampler $sampler,
+        private TelemetryConfig $config,
+        private TelemetrySampler $sampler,
         private readonly TelemetryCounters $counters,
-    ) {}
+    ) {
+        // Built from the current values: only a later change rebuilds.
+        $this->settingsGeneration = SettingsOverlay::generation();
+    }
 
     public static function fromContainer(Container $app): self
     {
@@ -197,6 +205,43 @@ final class QueueIngest implements Ingest
     }
 
     /**
+     * Sample rates and the backpressure limit changed on the Settings page:
+     * rebuilt from the current config, which SettingsOverlay updated. The
+     * queue and the on/off switch are wired at boot and stay.
+     */
+    private function followSettings(): void
+    {
+        $generation = SettingsOverlay::generation();
+
+        if ($generation === $this->settingsGeneration) {
+            return;
+        }
+
+        $this->settingsGeneration = $generation;
+
+        try {
+            $current = TelemetryConfig::fromConfig(ContainerInstance::getInstance()->make('config'));
+            $this->config = new TelemetryConfig(
+                enabled: $this->config->enabled,
+                mode: $this->config->mode,
+                connection: $this->config->connection,
+                queue: $this->config->queue,
+                maxPending: $current->maxPending,
+                maxBatchRecords: $this->config->maxBatchRecords,
+                sampling: $current->sampling,
+                cacheStore: $this->config->cacheStore,
+                claimTtl: $this->config->claimTtl,
+                maintenanceEnabled: $this->config->maintenanceEnabled,
+                pruneAt: $this->config->pruneAt,
+                unknownMode: $this->config->unknownMode,
+            );
+            $this->sampler = TelemetrySampler::fromConfig($this->config);
+        } catch (Throwable) {
+            // fail-open: the previous rates stay
+        }
+    }
+
+    /**
      * @param  list<array<mixed>>  $batch
      */
     private function push(array $batch, int $overflow): void
@@ -208,6 +253,8 @@ final class QueueIngest implements Ingest
                 return;
             }
         }
+
+        $this->followSettings();
 
         if (! $this->sampler->keep($batch)) {
             $this->counters->bump(TelemetryCounter::SampledOut);

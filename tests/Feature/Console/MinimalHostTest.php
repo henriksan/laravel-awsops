@@ -34,7 +34,7 @@ use LaravelAwsOps\Tests\Support\SecretsFixtures;
 uses(InteractsWithConsole::class);
 
 /** Every console ability, under the default names. */
-$everyAbility = ['infra_ops.view', 'infra_ops.operate', 'infra_ops.artisan', 'infra_ops.secrets', 'infra_ops.costs', 'infra_ops.fleet'];
+$everyAbility = ['infra_ops.view', 'infra_ops.operate', 'infra_ops.artisan', 'infra_ops.secrets', 'infra_ops.costs', 'infra_ops.fleet', 'infra_ops.settings'];
 
 /** Query parameters the detail pages need; the other pages ignore them. */
 $detailParameters = ['issue' => 7, 'hash' => md5('POST /api/orders'), 'trace' => ApmFakes::Trace];
@@ -45,6 +45,7 @@ $moduleOrder = [
     'LaravelAwsOps\\Filament\\Pages\\Nodes',
     'LaravelAwsOps\\Filament\\Pages\\InfraMode',
     'LaravelAwsOps\\Filament\\Pages\\Secrets',
+    'LaravelAwsOps\\Filament\\Pages\\Settings',
     'LaravelAwsOps\\Filament\\Pages\\Alarms',
     'LaravelAwsOps\\Filament\\Pages\\Logs',
     'LaravelAwsOps\\Filament\\Pages\\LiveLogs',
@@ -149,6 +150,8 @@ it('boots the console with no AWS app, no APM connection and no Horizon, and eve
         'InfraMode' => InfraModeClient::NotConfigured,
         'Alarms' => 'No AWS app is configured (ops.aws.apps).',
         'Secrets' => NodeActions::NoHostingApp,
+        // Nothing to configure: every group shows, values from config.
+        'Settings' => 'Agent limits',
         'Logs' => 'No AWS app is configured (ops.aws.apps).',
         'LiveLogs' => 'No AWS app is configured (ops.aws.apps).',
         'Database' => 'No AWS app is configured (ops.aws.apps).',

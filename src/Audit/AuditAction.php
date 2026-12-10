@@ -33,6 +33,7 @@ enum AuditAction: string
     case AutoscalingSetCapacity = 'autoscaling.capacity';
     case AutoscalingSetPolicyTarget = 'autoscaling.policy_target';
     case InfraModeSwitch = 'infra.mode_switch';
+    case SettingsChange = 'settings.change';
     case ViewSecrets = 'view.secrets';
     case SecretSet = 'infra.secret_set';
     case SecretDelete = 'infra.secret_delete';
@@ -82,6 +83,7 @@ enum AuditAction: string
             self::AutoscalingSetCapacity => 'Autoscaling min/max set',
             self::AutoscalingSetPolicyTarget => 'Autoscaling policy target set',
             self::InfraModeSwitch => 'Infra mode switch',
+            self::SettingsChange => 'Settings changed',
             self::ViewSecrets => 'Viewed secrets',
             self::SecretSet => 'Secret key set',
             self::SecretDelete => 'Secret key deleted',

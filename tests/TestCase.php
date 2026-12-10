@@ -20,6 +20,7 @@ use LaravelAwsOps\Aws\AwsResolver;
 use LaravelAwsOps\Exceptions\MissingDependency;
 use LaravelAwsOps\OpsServiceProvider;
 use LaravelAwsOps\Redis\ReadOnlyRedis;
+use LaravelAwsOps\Settings\SettingsOverlay;
 use LaravelAwsOps\Support\Requirements;
 use LaravelAwsOps\Tests\Fixtures\User;
 use LaravelAwsOps\Tests\Support\AwsAppsFixture;
@@ -62,6 +63,9 @@ abstract class TestCase extends Orchestra
 
     protected function setUp(): void
     {
+        // The Settings page's overlay keeps its values per process.
+        SettingsOverlay::flush();
+
         parent::setUp();
 
         $this->fakeAws();
@@ -70,6 +74,7 @@ abstract class TestCase extends Orchestra
     protected function tearDown(): void
     {
         $this->restoreOpsEnv();
+        SettingsOverlay::flush();
 
         Requirements::detectFilamentUsing(null);
         Requirements::detectAwsSdkUsing(null);
@@ -150,6 +155,8 @@ abstract class TestCase extends Orchestra
      */
     protected function rebootWith(bool $agent = false, bool $console = false, array $config = [], array $providers = []): void
     {
+        // A new app is a new process: the overlay starts empty.
+        SettingsOverlay::flush();
         $this->roles = ['agent' => $agent, 'console' => $console];
         $this->bootConfig = $config;
         $this->extraProviders = $providers;

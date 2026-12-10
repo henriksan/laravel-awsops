@@ -38,6 +38,7 @@ Back to the [documentation index](README.md).
 | `ops.console.permissions.secrets` | `infra_ops.secrets` | Gate ability for the Secrets page. |
 | `ops.console.permissions.costs` | `infra_ops.costs` | Gate ability for the Costs page. |
 | `ops.console.permissions.fleet` | `infra_ops.fleet` | Gate ability for adding, re-scoping and removing apps and rotating the console key. |
+| `ops.console.permissions.settings` | `infra_ops.settings` | Gate ability for the Settings page. |
 
 An empty or non-string ability name denies. See [install-console.md](install-console.md#operators-and-permissions).
 
@@ -173,7 +174,7 @@ The Terraform module's `ops_aws_app` output is an entry in exactly this shape; s
 | `ops.infra_mode.github.mode_path` | `aws/terraform/mode.auto.tfvars` | The current mode. |
 
 The GitHub token is not configuration: it is the settings-store key `infra_mode.github_token`
-(encrypted at rest). See [the AWS kit](aws.md#infra-modes).
+(encrypted at rest), set on the [Settings page](#settings-page). See [the AWS kit](aws.md#infra-modes).
 
 ## APM
 
@@ -187,6 +188,29 @@ The GitHub token is not configuration: it is the settings-store key `infra_mode.
 | `ops.apm.limits.text` | `2000` | Characters per text field (200 to 20,000). |
 | `ops.apm.limits.stack_trace` | `32768` | Characters of a stack trace (1,024 to 262,144). |
 | `ops.apm.limits.response_bytes` | `1048576` | Bytes of one JSON-encoded answer (64 KiB to 8 MiB); above it a read is refused and a timeline is cut. |
+
+## Settings page
+
+The console's **Settings** page changes these keys without a deploy: the infra mode
+repository, workflow and ref (and the GitHub token), telemetry on/off, its sample rates and
+`max_pending`, the APM read and write connections and environments, and the agent's
+scopes, allowed IPs, rate limit and Artisan list. A value saved there **wins over
+`config/ops.php` and its env variables**; **Reset** brings the config value back.
+
+- Values are kept in the settings store (key `settings.overrides`, encrypted at rest) and laid
+  over the config at boot and at the start of every request, queued job and console command.
+  Every process picks a change up within 10 seconds, through a version stamp in
+  `ops.settings.cache_store`, which every instance must share. Without saved values this
+  costs nothing but that stamp, read at most every 10 seconds.
+- Telemetry on/off applies after the app restarts (a deploy or a worker restart); everything
+  else applies at once.
+- The page needs the `settings` permission (`infra_ops.settings`); every change also needs a
+  step-up and is audited (`settings.change`, with each key's old and new value; the token only
+  as set or cleared).
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `ops.settings.cache_store` | `null` (`OPS_SETTINGS_CACHE_STORE`) | The cache store holding the version stamp (empty: the default store). |
 
 ## Environment variables
 
@@ -215,6 +239,7 @@ The GitHub token is not configuration: it is the settings-store key `infra_mode.
 | `OPS_GITHUB_INFRA_WORKFLOW` | `ops.infra_mode.github.workflow` |
 | `OPS_APM_CONNECTION` | `ops.apm.connection` |
 | `OPS_APM_WRITE_CONNECTION` | `ops.apm.write_connection` |
+| `OPS_SETTINGS_CACHE_STORE` | `ops.settings.cache_store` |
 
 Every other key is set in `config/ops.php` itself. The scaffolded `aws-deploy.yml` workflow
 sets `OPS_DEPLOY_COMMIT` on the services it deploys. `OPS_AWS_SHOP_ROLE_ARN` in the example

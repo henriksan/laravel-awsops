@@ -23,7 +23,7 @@ $section = static function (string $text, string $heading): string {
     return substr($body, 0, $next);
 };
 
-it('releases 0.1.0 under an empty Unreleased section', function () use ($changelog) {
+it('releases the latest version under an empty Unreleased section', function () use ($changelog) {
     $text = $changelog();
 
     preg_match_all('/^## .*$/m', $text, $headings, PREG_OFFSET_CAPTURE);
@@ -31,9 +31,9 @@ it('releases 0.1.0 under an empty Unreleased section', function () use ($changel
 
     [$first, $second] = [$headings[0][0], $headings[0][1]];
     expect($first[0])->toBe('## [Unreleased]');
-    expect($second[0])->toMatch('/^## \[0\.1\.0\] - \d{4}-\d{2}-\d{2}$/');
+    expect($second[0])->toMatch('/^## \[0\.\d+\.\d+\] - \d{4}-\d{2}-\d{2}$/');
 
-    $date = substr($second[0], strlen('## [0.1.0] - '));
+    $date = substr($second[0], (int) strpos($second[0], '] - ') + 4);
     $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
     expect($parsed instanceof DateTimeImmutable ? $parsed->format('Y-m-d') : null)->toBe($date);
 
@@ -53,10 +53,11 @@ it('records a first release, not changes to one', function () use ($changelog, $
         ->and($release)->not->toMatch('/^### Removed$/m');
 });
 
-it('links both versions to the public repository', function () use ($changelog) {
+it('links every version to the public repository', function () use ($changelog) {
     $text = $changelog();
 
-    expect($text)->toMatch('#^\[Unreleased\]: https://github\.com/henriksan/laravel-awsops/compare/v0\.1\.0\.\.\.HEAD$#m')
+    expect($text)->toMatch('#^\[Unreleased\]: https://github\.com/henriksan/laravel-awsops/compare/v0\.2\.0\.\.\.HEAD$#m')
+        ->and($text)->toMatch('#^\[0\.2\.0\]: https://github\.com/henriksan/laravel-awsops/compare/v0\.1\.0\.\.\.v0\.2\.0$#m')
         ->and($text)->toMatch('#^\[0\.1\.0\]: https://github\.com/henriksan/laravel-awsops/releases/tag/v0\.1\.0$#m');
 });
 

@@ -62,6 +62,7 @@ are `infra_ops.*`; rename them to your own abilities. An empty or non-string nam
 | `secrets` | `infra_ops.secrets` | The Secrets page: reading and changing the hosting app's secrets (restarting a service after a change also needs `operate`) |
 | `costs` | `infra_ops.costs` | The Costs page |
 | `fleet` | `infra_ops.fleet` | Adding, re-scoping and removing apps, and rotating the console key |
+| `settings` | `infra_ops.settings` | The Settings page: infra mode (and its GitHub token), telemetry, APM and agent limits, which win over `config/ops.php` |
 
 Grant `fleet` to someone before anyone can pair an app.
 

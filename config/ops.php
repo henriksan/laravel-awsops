@@ -97,6 +97,8 @@ return [
     | permissions.fleet: adding, re-scoping and removing apps on the Apps
     | page and rotating the console key (each also needs a step-up). Grant
     | infra_ops.fleet (or rename it) before anyone can pair an app.
+    | permissions.settings: the Settings page (infra mode, telemetry, APM and
+    | agent limits); grant infra_ops.settings (or rename it) to use it.
     |
     */
 
@@ -118,6 +120,7 @@ return [
             'secrets' => 'infra_ops.secrets',
             'costs' => 'infra_ops.costs',
             'fleet' => 'infra_ops.fleet',
+            'settings' => 'infra_ops.settings',
         ],
     ],
 
@@ -407,6 +410,23 @@ return [
         'environments' => [],
         'redact' => ['headers' => [], 'fields' => []],
         'limits' => ['text' => 2000, 'stack_trace' => 32768, 'response_bytes' => 1048576],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Settings page
+    |--------------------------------------------------------------------------
+    |
+    | The console's Settings page stores infra mode, telemetry, APM and agent
+    | limit values in the SettingsStore; a stored value wins over this file
+    | and its env. Every process re-reads them within 10 s through a version
+    | stamp in cache_store (empty: the default store), which every instance
+    | must share.
+    |
+    */
+
+    'settings' => [
+        'cache_store' => env('OPS_SETTINGS_CACHE_STORE') ?: null,
     ],
 
 ];

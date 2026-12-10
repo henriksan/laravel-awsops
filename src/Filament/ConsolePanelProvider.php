@@ -48,6 +48,7 @@ use LaravelAwsOps\Filament\Pages\Overview;
 use LaravelAwsOps\Filament\Pages\Queues;
 use LaravelAwsOps\Filament\Pages\RunningItems;
 use LaravelAwsOps\Filament\Pages\Secrets;
+use LaravelAwsOps\Filament\Pages\Settings;
 use LaravelAwsOps\Http\Middleware\AuthenticateOperator;
 use LaravelAwsOps\Http\Middleware\EnsureOperatorMfa;
 
@@ -71,6 +72,7 @@ final class ConsolePanelProvider extends PanelProvider
         Nodes::class,
         InfraMode::class,
         Secrets::class,
+        Settings::class,
         Alarms::class,
         Logs::class,
         LiveLogs::class,

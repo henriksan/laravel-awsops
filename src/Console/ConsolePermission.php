@@ -14,6 +14,7 @@ use LaravelAwsOps\Contracts\Operators;
  * anything but a non-empty string denies.
  *
  * Fleet: add, re-scope and remove apps and rotate the console key.
+ * Settings: the Settings page (infra mode, telemetry, APM, agent limits).
  */
 enum ConsolePermission: string
 {
@@ -23,6 +24,7 @@ enum ConsolePermission: string
     case Secrets = 'secrets';
     case Costs = 'costs';
     case Fleet = 'fleet';
+    case Settings = 'settings';
 
     /** @var array<string, string> permission value => default ability name */
     public const array Defaults = [
@@ -32,6 +34,7 @@ enum ConsolePermission: string
         'secrets' => 'infra_ops.secrets',
         'costs' => 'infra_ops.costs',
         'fleet' => 'infra_ops.fleet',
+        'settings' => 'infra_ops.settings',
     ];
 
     /** The configured ability name, or null when it is set to something unusable. */

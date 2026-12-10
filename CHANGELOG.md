@@ -9,6 +9,26 @@ While the version is 0.x, a minor release may break; see the versioning policy i
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
+### Added
+
+- A **Settings** page in the console: the infra mode repository, workflow, ref and GitHub
+  token, telemetry on/off, sample rates and `max_pending`, the APM connections and
+  environments, and the agent's scopes, allowed IPs, rate limit and Artisan list, changed
+  without a deploy. A saved value wins over `config/ops.php` and env; Reset brings the config
+  value back. Every process applies a change within 10 seconds (a version stamp in
+  `ops.settings.cache_store`); telemetry on/off applies after a restart. The GitHub token is
+  write-only. Behind the new `settings` permission (`infra_ops.settings`), with a step-up and
+  an audit entry (`settings.change`) for every change. See
+  [docs/configuration.md](docs/configuration.md#settings-page).
+
+### Changed
+
+- Telemetry follows new sample rates and `max_pending` without a restart.
+- Hosts grant the new `infra_ops.settings` ability to use the Settings page; see
+  [docs/upgrading.md](docs/upgrading.md#01-to-02).
+
 ## [0.1.0] - 2026-12-04
 
 The first release. Requires PHP ^8.3, `laravel/framework` ^12|^13 and `brick/math` 0.14.2 or
@@ -98,5 +118,6 @@ module? See [docs/upgrading.md](docs/upgrading.md#upgrading-from-the-infra-ops-m
 The model, the threat model and the known limitations are in
 [docs/security.md](docs/security.md).
 
-[Unreleased]: https://github.com/henriksan/laravel-awsops/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/henriksan/laravel-awsops/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/henriksan/laravel-awsops/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/henriksan/laravel-awsops/releases/tag/v0.1.0

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace LaravelAwsOps;
 
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
@@ -15,6 +16,7 @@ use Illuminate\Contracts\Foundation\CachesRoutes;
 use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
 use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
@@ -55,10 +57,13 @@ use LaravelAwsOps\Contracts\SettingsStore;
 use LaravelAwsOps\Contracts\TelemetryWriter;
 use LaravelAwsOps\Exceptions\MissingDependency;
 use LaravelAwsOps\Filament\ConsolePanelProvider;
+use LaravelAwsOps\Http\Middleware\ApplyOpsSettings;
 use LaravelAwsOps\Http\Middleware\OpsHostOnly;
 use LaravelAwsOps\Integrations\NullIntegrations;
 use LaravelAwsOps\Operators\GuardOperators;
 use LaravelAwsOps\Settings\DatabaseSettingsStore;
+use LaravelAwsOps\Settings\OpsSettings;
+use LaravelAwsOps\Settings\SettingsOverlay;
 use LaravelAwsOps\Signing\AppKeys;
 use LaravelAwsOps\Support\Requirements;
 use LaravelAwsOps\Telemetry\BatchClaims;
@@ -94,6 +99,12 @@ final class OpsServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/ops.php', 'ops');
+        // The Settings page's stored values over the config, before anything
+        // reads it at boot (telemetry's wiring included); again per request,
+        // job and command (boot()).
+        if ($this->settingsInUse()) {
+            $this->app->booting(static fn (Application $app) => SettingsOverlay::apply($app));
+        }
 
         if ($this->roleEnabled('ops.console.enabled')) {
             $this->missingForConsole = Requirements::missingForConsole();
@@ -108,6 +119,7 @@ final class OpsServiceProvider extends ServiceProvider
         // Lazy defaults; a host binding always wins.
         $this->app->scopedIf(Operators::class, GuardOperators::class);
         $this->app->singletonIf(SettingsStore::class, DatabaseSettingsStore::class);
+        $this->app->bindIf(OpsSettings::class);
         $this->app->singletonIf(Integrations::class, NullIntegrations::class);
         // The AWS layer: lazy, nothing is built or probed until a collector asks.
         $this->app->singletonIf(AwsApps::class, static fn (Application $app): AwsApps => AwsApps::fromConfig($app->make('config')));
@@ -169,6 +181,9 @@ final class OpsServiceProvider extends ServiceProvider
             $this->commands([AwsScaffoldCommand::class]);
         }
 
+        if ($this->settingsInUse()) {
+            $this->bootSettingsOverlay();
+        }
         $this->bootTelemetry();
 
         $agent = $this->roleEnabled('ops.agent.enabled');
@@ -199,6 +214,18 @@ final class OpsServiceProvider extends ServiceProvider
         if ($console) {
             $this->bootConsole();
         }
+    }
+
+    /**
+     * Whatever the roles: the Settings page's values (SettingsOverlay) at
+     * the start of every request, queued job and console command.
+     */
+    private function bootSettingsOverlay(): void
+    {
+        self::prependGlobalMiddleware($this->app->make(HttpKernelContract::class), ApplyOpsSettings::class);
+
+        Event::listen(JobProcessing::class, fn () => SettingsOverlay::apply($this->app));
+        Event::listen(CommandStarting::class, fn () => SettingsOverlay::apply($this->app));
     }
 
     /**
@@ -255,11 +282,29 @@ final class OpsServiceProvider extends ServiceProvider
      * Onto the framework's HTTP kernel, once. A host kernel that is not the
      * framework's has no global middleware list; nothing is pushed there.
      */
+    private static function prependGlobalMiddleware(HttpKernelContract $kernel, string $middleware): void
+    {
+        if ($kernel instanceof HttpKernel && ! $kernel->hasMiddleware($middleware)) {
+            $kernel->prependMiddleware($middleware);
+        }
+    }
+
     private static function pushGlobalMiddleware(HttpKernelContract $kernel, string $middleware): void
     {
         if ($kernel instanceof HttpKernel && ! $kernel->hasMiddleware($middleware)) {
             $kernel->pushMiddleware($middleware);
         }
+    }
+
+    /**
+     * Whether anything here reads what the Settings page changes: a role, or
+     * telemetry. With none, the overlay adds nothing to the app.
+     */
+    private function settingsInUse(): bool
+    {
+        return $this->roleEnabled('ops.agent.enabled')
+            || $this->roleEnabled('ops.console.enabled')
+            || filter_var(config('ops.telemetry.enabled', false), FILTER_VALIDATE_BOOL);
     }
 
     private function roleEnabled(string $key): bool
