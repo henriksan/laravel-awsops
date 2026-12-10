@@ -1,0 +1,13 @@
+/vendor/
+/composer.lock
+/.phpunit.cache/
+/.phpunit.result.cache
+/build/
+/coverage/
+.DS_Store
+/.idea/
+/.vscode/
+
+# Development tooling and its sprint records stay on the developer's machine, never in the repository.
+/.bifr?st/
+/SPRINTS/

@@ -1,0 +1,63 @@
+name: AWS build
+
+# Builds the app's image (Dockerfile) on every push to main, or on demand,
+# and pushes it to the stack's ECR repository as <registry>/<name>:<commit
+# SHA>. No mutable tag such as :latest is pushed: AWS deploy runs after this
+# workflow and pins the image by digest.
+#
+# GitHub signs in with OIDC as the module's deploy role (terraform output
+# github_deploy_role_arn), which trusts only
+# repo:<owner>/<repo>:ref:refs/heads/main. No job sets `environment:`: that
+# would change the OIDC subject the role trusts.
+#
+# Repository variables: AWS_DEPLOY_ROLE_ARN. Optional secret: COMPOSER_AUTH
+# (Composer credentials for private packages; a BuildKit secret, never a
+# layer). Until AWS_DEPLOY_ROLE_ARN is set, the job is skipped.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: aws-build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_NAME: fresh-app
+  AWS_REGION: eu-west-1
+
+jobs:
+  build:
+    # To build only after the app's own tests pass, move those tests into this
+    # workflow (or call them with a reusable workflow) and add `needs: tests`.
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          # Match the module's cpu_architecture (X86_64 by default).
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.APP_NAME }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ env.APP_NAME }}
+          cache-to: type=gha,scope=${{ env.APP_NAME }},mode=max
+          secrets: composer_auth=${{ secrets.COMPOSER_AUTH }}

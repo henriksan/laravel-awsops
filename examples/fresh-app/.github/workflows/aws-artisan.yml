@@ -1,0 +1,139 @@
+name: AWS artisan
+
+# Runs one `php artisan …` command against the app on AWS, in a one-off
+# Fargate task of the image and settings the <name>-ops service runs now,
+# and prints its output here. Started by hand (Actions → AWS artisan → Run
+# workflow, from main); the run records who ran what.
+#
+# Refused: commands that wipe, roll back or seed the database, and
+# interactive ones (db, db:wipe, db:seed, migrate:fresh, migrate:reset,
+# migrate:refresh, migrate:rollback, tinker, down, key:generate), any
+# abbreviation that could run one of them, and --seed or --seeder.
+#
+# GitHub signs in with OIDC as the module's deploy role, which trusts only
+# repo:<owner>/<repo>:ref:refs/heads/main. No job sets `environment:`: that
+# would change the OIDC subject the role trusts.
+#
+# Repository variables: AWS_DEPLOY_ROLE_ARN.
+on:
+  workflow_dispatch:
+    inputs:
+      arguments:
+        description: 'Arguments after "php artisan", e.g. migrate:status or queue:retry all'
+        required: true
+        type: string
+      timeout_minutes:
+        description: Stop the task after this many minutes (at most 340)
+        required: false
+        default: '60'
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: aws-artisan-${{ github.run_id }}
+
+env:
+  APP_NAME: fresh-app
+  AWS_REGION: eu-west-1
+
+jobs:
+  artisan:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    timeout-minutes: 350
+    steps:
+      - name: Check the command
+        id: command
+        env:
+          ARGUMENTS: ${{ inputs.arguments }}
+          TIMEOUT: ${{ inputs.timeout_minutes }}
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Run it from main." >&2; exit 1; }
+          if ! [[ "$TIMEOUT" =~ ^[0-9]+$ ]] || [ "$TIMEOUT" -lt 1 ] || [ "$TIMEOUT" -gt 340 ]; then
+            echo "timeout_minutes must be 1-340." >&2; exit 1
+          fi
+          read -ra args <<< "$ARGUMENTS"   # whitespace split only; nothing is evaluated
+          [ "${#args[@]}" -ge 1 ] || { echo "No command given." >&2; exit 1; }
+          name=${args[0]}
+          [[ "$name" =~ ^[a-z][a-z0-9:_-]*$ ]] || { echo "Not an artisan command name: $name" >&2; exit 1; }
+          # Refused: they wipe, roll back or seed data, or are interactive. Symfony runs an
+          # abbreviation (m:fr is migrate:fresh), so a name that could expand to one is refused
+          # too; migrate itself is an exact name and runs.
+          refused="db db:wipe db:seed migrate:fresh migrate:reset migrate:refresh migrate:rollback tinker down key:generate"
+          if [ "$name" != migrate ]; then
+            pattern="^${name//:/[^:]*:}[^:]*"
+            for command in $refused; do
+              if [[ "$command" =~ $pattern ]]; then
+                echo "Refused: php artisan $name (it could run $command)." >&2; exit 1
+              fi
+            done
+          fi
+          for arg in "${args[@]:1}"; do
+            if [[ "$arg" =~ ^--seed(er)?(=|$) ]]; then
+              echo "Refused: $arg seeds the database." >&2; exit 1
+            fi
+          done
+          json=$(printf '%s\n' php artisan "${args[@]}" --no-interaction | jq -R . | jq -sc .)
+          echo "json=$json" >> "$GITHUB_OUTPUT"
+          echo "### php artisan ${args[*]}" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Run it
+        id: run
+        env:
+          COMMAND_JSON: ${{ steps.command.outputs.json }}
+          TIMEOUT: ${{ inputs.timeout_minutes }}
+        run: |
+          service=$(aws ecs describe-services --cluster "$APP_NAME" --services "$APP_NAME-ops" \
+            --query 'services[0].{def:taskDefinition,net:networkConfiguration}' --output json)
+          taskdef=$(jq -r .def <<< "$service")
+          network=$(jq -c .net <<< "$service")
+          echo "Task definition: ${taskdef##*/}"
+          overrides=$(jq -cn --argjson cmd "$COMMAND_JSON" '{containerOverrides:[{name:"ops",command:$cmd}]}')
+          task=$(aws ecs run-task --cluster "$APP_NAME" --launch-type FARGATE \
+            --task-definition "$taskdef" --network-configuration "$network" \
+            --overrides "$overrides" --started-by "artisan-$GITHUB_RUN_ID" \
+            --query 'tasks[0].taskArn' --output text)
+          echo "Task: ${task##*/}"
+
+          # Print the output as it comes, until the task stops or the timeout.
+          stream="ops/ops/${task##*/}"
+          token=""
+          deadline=$(( $(date +%s) + TIMEOUT * 60 ))
+          print_logs() {
+            local page next
+            while :; do
+              page=$(aws logs get-log-events --log-group-name "/ecs/$APP_NAME" --log-stream-name "$stream" \
+                --start-from-head ${token:+--next-token "$token"} --output json 2>/dev/null) || return 0
+              jq -r '.events[].message' <<< "$page"
+              next=$(jq -r .nextForwardToken <<< "$page")
+              [ "$next" = "$token" ] && return 0
+              token=$next
+            done
+          }
+          while :; do
+            status=$(aws ecs describe-tasks --cluster "$APP_NAME" --tasks "$task" --query 'tasks[0].lastStatus' --output text)
+            print_logs
+            [ "$status" = "STOPPED" ] && break
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "Timeout after $TIMEOUT minutes: stopping the task." >&2
+              aws ecs stop-task --cluster "$APP_NAME" --task "$task" --reason "AWS artisan timeout" > /dev/null
+              aws ecs wait tasks-stopped --cluster "$APP_NAME" --tasks "$task"
+              print_logs
+              exit 1
+            fi
+            sleep 15
+          done
+          sleep 5
+          print_logs
+          code=$(aws ecs describe-tasks --cluster "$APP_NAME" --tasks "$task" \
+            --query "tasks[0].containers[?name=='ops'] | [0].exitCode" --output text)
+          echo "Exit code: $code" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$code" = "0" ]

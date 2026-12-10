@@ -1,0 +1,72 @@
+# The demo console behind docs/images (php workbench/screenshots.php).
+# Local only: AWS, GitHub and the paired members are faked from the test
+# fixtures by Workbench\App\Providers\WorkbenchServiceProvider. Not shipped:
+# workbench/ is autoload-dev.
+laravel: '@testbench'
+
+# The console's providers are listed below, in the order a console host's
+# package discovery registers them (tests/Support/ConsoleProviders.php).
+dont-discover:
+  - '*'
+
+providers:
+  - Carbon\Laravel\ServiceProvider
+  - Termwind\Laravel\TermwindServiceProvider
+  - BladeUI\Icons\BladeIconsServiceProvider
+  - BladeUI\Heroicons\BladeHeroiconsServiceProvider
+  - Kirschbaum\PowerJoins\PowerJoinsServiceProvider
+  - Livewire\LivewireServiceProvider
+  - RyanChandler\BladeCaptureDirective\BladeCaptureDirectiveServiceProvider
+  - Filament\Support\SupportServiceProvider
+  - Filament\Schemas\SchemasServiceProvider
+  - Filament\Forms\FormsServiceProvider
+  - Filament\Infolists\InfolistsServiceProvider
+  - Filament\Notifications\NotificationsServiceProvider
+  - Filament\Actions\ActionsServiceProvider
+  - Filament\QueryBuilder\QueryBuilderServiceProvider
+  - Filament\Tables\TablesServiceProvider
+  - Filament\Widgets\WidgetsServiceProvider
+  - Filament\FilamentServiceProvider
+  - LaravelAwsOps\OpsServiceProvider
+  - Workbench\App\Providers\WorkbenchServiceProvider
+
+env:
+  - APP_NAME="Demo console"
+  - APP_ENV=local
+  - APP_DEBUG=false
+  - APP_KEY=base64:d29ya2JlbmNoLWRlbW8ta2V5LW5vdC1hLXNlY3JldCE=
+  - DB_CONNECTION=sqlite
+  - SESSION_DRIVER=file
+  - CACHE_STORE=file
+  - QUEUE_CONNECTION=sync
+  - OPS_CONSOLE_ENABLED=true
+  - OPS_CONSOLE_PATH=ops
+  - OPS_AWS_HOSTING_APP=platform
+  # Static fake credentials, so the AWS SDK never probes for real ones.
+  - AWS_ACCESS_KEY_ID=AKIADEMO000000000001
+  - AWS_SECRET_ACCESS_KEY=demo
+
+migrations:
+  - workbench/database/migrations
+
+seeders:
+  - Workbench\Database\Seeders\DemoSeeder
+
+workbench:
+  start: '/ops'
+  install: false
+  health: false
+  discovers:
+    web: false
+    api: false
+    commands: false
+    components: false
+    factories: false
+    views: false
+  build:
+    - create-sqlite-db
+    - cache:clear
+    - migrate:fresh
+    - db:seed:
+        --class: Workbench\Database\Seeders\DemoSeeder
+    - filament:assets

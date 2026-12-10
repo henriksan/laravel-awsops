@@ -1,0 +1,17 @@
+# Terraform's working files and local state.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+crash.log
+crash.*.log
+# The local backend settings (see backend.hcl.example).
+backend.hcl
+# Variable files, except the two this root commits.
+*.tfvars
+!app.auto.tfvars
+!mode.auto.tfvars
+override.tf
+*_override.tf
+# Commit .terraform.lock.hcl: it pins the provider versions.

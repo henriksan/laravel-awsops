@@ -1,0 +1,22 @@
+{
+  "_comment": "A root's own modes file replaces the module's; this one defines a single custom mode.",
+  "tiny": {
+    "label": "Tiny",
+    "description": "Test fixture: the smallest Fargate task.",
+    "web_cpu": 256,
+    "web_memory": 512,
+    "web_min_tasks": 1,
+    "web_max_tasks": 1,
+    "ops_cpu": 256,
+    "ops_memory": 512,
+    "aurora_min_acu": 0.5,
+    "aurora_max_acu": 2,
+    "aurora_reader": false,
+    "rds_instance_class": "db.t4g.micro",
+    "rds_multi_az": false,
+    "redis_node_type": "cache.t4g.micro",
+    "redis_replicas": 0,
+    "redis_queue_node_type": "cache.t4g.micro",
+    "redis_queue_replicas": 0
+  }
+}

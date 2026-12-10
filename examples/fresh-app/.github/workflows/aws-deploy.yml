@@ -1,0 +1,335 @@
+name: AWS deploy
+
+# Deploys the image AWS build pushed for the head of main: runs the
+# migrations in a one-off task of the ops role first, then rolls both
+# services (<name>-web rolling, <name>-ops stopped before it starts again)
+# onto that image, pinned by digest, and checks that neither was rolled back
+# by the circuit breaker. Runs after every successful AWS build on main; a
+# manual run redeploys the head of main.
+#
+# Migrations that already ran are never edited: the deploy refuses any
+# migration file that was edited, renamed or deleted since the last commit
+# whose migrations ran. A change to an existing migration goes into a new
+# migration. There is no way around this check: no input, variable or
+# trigger turns it off.
+#
+# Which commit's migrations last ran: right after the migrate task succeeds,
+# the deploy records that commit as a GitHub deployment in the environment
+# <name>-migrations (Settings → Environments; the repository lists it under
+# Deployments). Leave that environment without protection rules or required
+# reviewers: it is a record, not a gate. A stack deployed before this record
+# existed falls back to the OPS_DEPLOY_COMMIT its services run.
+#
+# GitHub signs in with OIDC as the module's deploy role, which trusts only
+# repo:<owner>/<repo>:ref:refs/heads/main. No job sets `environment:`: that
+# would change the OIDC subject the role trusts.
+#
+# Repository variables: AWS_DEPLOY_ROLE_ARN; optional AWS_APP_URL (checked at
+# /up after the rollout). Until the stack exists (the first apply), the job
+# finds no services and stops with a notice. Until the first deploy, the
+# services wait for an image tag Terraform names but nothing pushes.
+on:
+  workflow_run:
+    workflows: [AWS build]
+    types: [completed]
+    branches: [main]
+  # A manual redeploy of the head of main. It runs the same migration check,
+  # and nothing turns that check off.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  # Only to write the <name>-migrations record.
+  deployments: write
+
+concurrency:
+  group: aws-deploy
+  cancel-in-progress: false
+
+env:
+  APP_NAME: fresh-app
+  AWS_REGION: eu-west-1
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != '' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    timeout-minutes: 60
+    env:
+      # Space-separated; add the migration paths of your modules.
+      MIGRATIONS_PATHS: database/migrations
+      APP_URL: ${{ vars.AWS_APP_URL }}
+      # The next revision of a role's task definition: the new image and deploy
+      # commit on that role's container only; the read-only keys removed.
+      TASKDEF_JQ: >-
+        .containerDefinitions |= map(if .name == $role then .image = $image
+        | .environment = ([(.environment // [])[] | select(.name != "OPS_DEPLOY_COMMIT")]
+        + [{name: "OPS_DEPLOY_COMMIT", value: $sha}]) else . end)
+        | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities,
+        .registeredAt, .registeredBy, .deregisteredAt)
+    steps:
+      - name: The commit
+        id: commit
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          [[ "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit SHA: $RUN_SHA"; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Deploy from main."; exit 1
+          fi
+          echo "sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
+
+      # An older build never rolls out over a newer commit.
+      - name: The newest commit on main
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          if [ "$EVENT" = workflow_run ]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            if [ "$head" != "$SHA" ]; then
+              echo "::notice::$SHA is no longer the head of main ($head): the newer commit deploys instead."
+              echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v5
+        if: steps.newest.outputs.go == 'true'
+        with:
+          ref: ${{ steps.commit.outputs.sha }}
+          # Every branch and tag: the commit whose migrations last ran.
+          fetch-depth: 0
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.newest.outputs.go == 'true'
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: The stack
+        id: ready
+        if: steps.newest.outputs.go == 'true'
+        run: |
+          # shellcheck disable=SC2016 # backticks are a JMESPath literal
+          active=$(aws ecs describe-services --cluster "$APP_NAME" --services "$APP_NAME-web" "$APP_NAME-ops" \
+            --query 'length(services[?status==`ACTIVE`])' --output text 2>/dev/null || echo 0)
+          if [ "$active" != 2 ]; then
+            echo "::notice::The services $APP_NAME-web and $APP_NAME-ops do not exist yet: apply aws/terraform first (AWS infrastructure)."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - name: The image
+        id: image
+        if: steps.newest.outputs.go == 'true' && steps.ready.outputs.go == 'true'
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          digest=$(aws ecr batch-get-image --repository-name "$APP_NAME" --image-ids imageTag="$SHA" \
+            --query 'images[0].imageId.imageDigest' --output text)
+          if [ -z "$digest" ] || [ "$digest" = None ]; then
+            echo "::error::No image $SHA: run AWS build"; exit 1
+          fi
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "ref=$account.dkr.ecr.$AWS_REGION.amazonaws.com/$APP_NAME@$digest" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Image $APP_NAME:$SHA is $digest."
+
+      # The baseline: the commit whose migrations last ran (the record), else
+      # the commit the services run. A record that cannot be read fails here.
+      - name: The commit whose migrations last ran
+        id: deployed
+        if: steps.newest.outputs.go == 'true' && steps.ready.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          record=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$APP_NAME-migrations&per_page=1" --jq '.[0].sha // ""')
+          if [ -n "$record" ]; then
+            echo "Migrations last ran at $record (the $APP_NAME-migrations record)."
+            { echo "base=$record"; echo "source=record"; } >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          base=""
+          for role in web ops; do
+            taskdef=$(aws ecs describe-services --cluster "$APP_NAME" --services "$APP_NAME-$role" --query 'services[0].taskDefinition' --output text)
+            if [ -z "$taskdef" ] || [ "$taskdef" = None ]; then continue; fi
+            value=$(aws ecs describe-task-definition --task-definition "$taskdef" --query "taskDefinition.containerDefinitions[?name=='$role'] | [0].environment[?name=='OPS_DEPLOY_COMMIT'] | [0].value" --output text)
+            if [ -n "$value" ] && [ "$value" != None ]; then base=$value; break; fi
+          done
+          if [ -n "$base" ]; then
+            echo "No $APP_NAME-migrations record: the services run $base."
+          fi
+          { echo "base=$base"; echo "source=services"; } >> "$GITHUB_OUTPUT"
+
+      # Every migration that ran must still exist unchanged; only new files
+      # may appear. Nothing skips this step or softens a refusal.
+      - name: Migrations
+        id: migrations
+        if: steps.newest.outputs.go == 'true' && steps.ready.outputs.go == 'true'
+        env:
+          BASE: ${{ steps.deployed.outputs.base }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          read -ra paths <<< "$MIGRATIONS_PATHS"
+          if [ -z "$BASE" ]; then
+            echo "::notice::No deployed commit is recorded (first deploy): no migrations to compare."; exit 0
+          fi
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The recorded deploy commit is not a commit SHA: $BASE"; exit 1; }
+          if [ "$BASE" = "$SHA" ]; then echo "Redeploying $SHA."; exit 0; fi
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git fetch --quiet --no-tags origin "$BASE" 2>/dev/null || true
+          fi
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "::error::The commit whose migrations last ran, $BASE, is not in this repository, so the migrations cannot be compared. Push it back (git push origin $BASE:refs/tags/migrated-$BASE) and run this workflow again."
+            exit 1
+          fi
+          # By content, whatever the history between the two commits: every migration that
+          # ran must still exist unchanged; only new files may appear.
+          changed=$(git diff --no-renames --name-status --diff-filter=DMT "$BASE" "$SHA" -- "${paths[@]}")
+          if [ -n "$changed" ]; then
+            echo "Migrations edited, renamed or deleted since $BASE, whose migrations have run:"; echo "$changed"
+            echo "::error::A migration that already ran was edited, renamed or deleted. Restore it and put the change in a new migration."
+            exit 1
+          fi
+          echo "Migrations since $BASE: only new files."
+
+      # Terraform's latest revision of each family (or a deploy's), with the new
+      # image by digest and OPS_DEPLOY_COMMIT on the role's container.
+      - name: Register the task definitions
+        id: register
+        if: steps.newest.outputs.go == 'true' && steps.ready.outputs.go == 'true'
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          for role in ops web; do
+            aws ecs describe-task-definition --task-definition "$APP_NAME-$role" --query taskDefinition > "$RUNNER_TEMP/$role.json"
+            jq --arg role "$role" --arg image "$IMAGE" --arg sha "$SHA" "$TASKDEF_JQ" "$RUNNER_TEMP/$role.json" > "$RUNNER_TEMP/$role-next.json"
+            arn=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/$role-next.json" \
+              --query taskDefinition.taskDefinitionArn --output text)
+            echo "${role}_arn=$arn" >> "$GITHUB_OUTPUT"
+            echo "$APP_NAME-$role: ${arn##*/}"
+          done
+
+      # A one-off task of the new ops revision; the services are untouched
+      # unless it exits 0.
+      - name: Migrate
+        id: migrate
+        if: steps.newest.outputs.go == 'true' && steps.ready.outputs.go == 'true'
+        env:
+          OPS_ARN: ${{ steps.register.outputs.ops_arn }}
+          BASE: ${{ steps.deployed.outputs.base }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          read -ra paths <<< "$MIGRATIONS_PATHS"
+          network=$(aws ecs describe-services --cluster "$APP_NAME" --services "$APP_NAME-ops" \
+            --query 'services[0].networkConfiguration' --output json)
+          task=$(aws ecs run-task --cluster "$APP_NAME" --launch-type FARGATE --task-definition "$OPS_ARN" \
+            --network-configuration "$network" --started-by "deploy-$GITHUB_RUN_ID" \
+            --overrides '{"containerOverrides":[{"name":"ops","command":["php","artisan","migrate","--force","--no-interaction"]}]}' \
+            --query 'tasks[0].taskArn' --output text)
+          echo "Migrating in task ${task##*/}."
+          # One wait gives up after 10 minutes; the job's timeout bounds the rest.
+          for attempt in 1 2 3 4 5; do
+            if aws ecs wait tasks-stopped --cluster "$APP_NAME" --tasks "$task"; then break; fi
+            echo "Still migrating (wait $attempt)."
+          done
+          stream="ops/ops/${task##*/}"
+          token=""
+          while :; do
+            page=$(aws logs get-log-events --log-group-name "/ecs/$APP_NAME" --log-stream-name "$stream" \
+              --start-from-head ${token:+--next-token "$token"} --output json 2>/dev/null) || break
+            jq -r '.events[].message' <<< "$page"
+            next=$(jq -r .nextForwardToken <<< "$page")
+            [ "$next" = "$token" ] && break
+            token=$next
+          done
+          code=$(aws ecs describe-tasks --cluster "$APP_NAME" --tasks "$task" \
+            --query "tasks[0].containers[?name=='ops'] | [0].exitCode" --output text)
+          echo "Exit code: $code"
+          if [ "$code" != 0 ]; then
+            echo "::error::Migrations failed: the services were not updated."
+            if [ -n "$BASE" ]; then
+              echo "::warning::Migrations that completed before the failure have run (Laravel records each one). Check php artisan migrate:status through AWS artisan before editing any of these:"
+              git diff --name-only --diff-filter=A "$BASE" "$SHA" -- "${paths[@]}" || true
+            fi
+            exit 1
+          fi
+
+      # Before any service changes: the migrations of this commit have run.
+      - name: Record the migrated commit
+        id: record
+        if: steps.newest.outputs.go == 'true' && steps.ready.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          id=$(jq -n --arg ref "$SHA" --arg env "$APP_NAME-migrations" \
+            '{ref: $ref, environment: $env, auto_merge: false, required_contexts: [], description: "Migrations ran (AWS deploy)"}' \
+            | gh api -X POST "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          [[ "$id" =~ ^[0-9]+$ ]] || { echo "::error::Could not record that the migrations of $SHA ran."; exit 1; }
+          gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=success -f description="Migrations ran" > /dev/null
+          echo "Recorded: the migrations of $SHA have run ($APP_NAME-migrations)."
+
+      # The desired count is never set: autoscaling owns it.
+      - name: Roll out
+        id: rollout
+        if: steps.newest.outputs.go == 'true' && steps.ready.outputs.go == 'true'
+        env:
+          OPS_ARN: ${{ steps.register.outputs.ops_arn }}
+          WEB_ARN: ${{ steps.register.outputs.web_arn }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          aws ecs update-service --cluster "$APP_NAME" --service "$APP_NAME-ops" --task-definition "$OPS_ARN" > /dev/null
+          aws ecs update-service --cluster "$APP_NAME" --service "$APP_NAME-web" --task-definition "$WEB_ARN" > /dev/null
+          # One wait gives up after 10 minutes; up to 30 in all.
+          for attempt in 1 2 3; do
+            if aws ecs wait services-stable --cluster "$APP_NAME" --services "$APP_NAME-ops" "$APP_NAME-web"; then break; fi
+            echo "Not stable yet (wait $attempt of 3)."
+          done
+          # A circuit-breaker rollback also ends stable: check what runs.
+          for pair in "$APP_NAME-ops=$OPS_ARN" "$APP_NAME-web=$WEB_ARN"; do
+            service=${pair%%=*}
+            arn=${pair#*=}
+            # shellcheck disable=SC2016 # backticks are a JMESPath literal
+            primary=$(aws ecs describe-services --cluster "$APP_NAME" --services "$service" \
+              --query 'services[0].deployments[?status==`PRIMARY`] | [0].[taskDefinition, rolloutState]' --output text)
+            read -r running state <<< "$primary"
+            if [ "$running" != "$arn" ] || [ "$state" != COMPLETED ]; then
+              echo "::error::$service rolled back by the circuit breaker (it runs ${running##*/}, $state). The migrations of $SHA have run and are recorded."
+              exit 1
+            fi
+            echo "$service: ${arn##*/} COMPLETED"
+          done
+
+      - name: Health check
+        id: verify
+        if: steps.newest.outputs.go == 'true' && steps.ready.outputs.go == 'true'
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "::notice::AWS_APP_URL is not set: no check of /up."; exit 0
+          fi
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsS -o /dev/null "${APP_URL%/}/up"; then echo "${APP_URL%/}/up answers."; exit 0; fi
+            echo "No answer yet (attempt $attempt of 6)."
+            sleep 10
+          done
+          echo "::error::${APP_URL%/}/up does not answer."; exit 1
+
+      - name: Summary
+        id: summary
+        if: steps.newest.outputs.go == 'true' && steps.ready.outputs.go == 'true'
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+          BASE: ${{ steps.deployed.outputs.base }}
+          SOURCE: ${{ steps.deployed.outputs.source }}
+        run: |
+          {
+            echo "### Deployed $SHA"
+            echo "- Image: $APP_NAME@$DIGEST"
+            echo "- Migrations compared with: ${BASE:-nothing (first deploy)} (${SOURCE})"
+          } >> "$GITHUB_STEP_SUMMARY"

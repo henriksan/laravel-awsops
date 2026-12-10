@@ -1,0 +1,195 @@
+name: AWS infrastructure
+
+# Applies the stack (aws/terraform) on every push to main that changes it,
+# or on demand. Run by hand with a mode (the ops console dispatches this
+# workflow with its mode switch), it first records the mode in
+# aws/terraform/mode.auto.tfvars on main, so later applies keep it, then
+# applies. Every apply is followed by rolling the services onto Terraform's
+# latest task definitions (size, environment) where they differ from the
+# ones they run, keeping each service's image and deploy commit: AWS deploy
+# owns those.
+#
+# The module comes from Composer (vendor/henriksan/laravel-awsops): after
+# upgrading the package, run this workflow with mode keep to apply the
+# module's changes.
+#
+# Bootstrap, once per account and by hand (this workflow never creates
+# them):
+#   1. An S3 bucket for Terraform state.
+#   2. An IAM role with rights to apply this stack, trusting GitHub's OIDC
+#      provider for repo:<owner>/<repo>:ref:refs/heads/main. The module's
+#      deploy role never applies.
+#   3. The first apply from a computer (aws/terraform/backend.hcl.example).
+#   4. Repository variables: AWS_TERRAFORM_ROLE_ARN, TF_STATE_BUCKET and
+#      AWS_DEPLOY_ROLE_ARN (terraform output github_deploy_role_arn).
+#      Optional secret: COMPOSER_AUTH. Until the variables are set, the job
+#      is skipped.
+#
+# Branch protection on main must let github-actions[bot] push the mode
+# commit. No job sets `environment:`: that would change the OIDC subject
+# the role trusts.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'aws/terraform/**'
+      - '.github/workflows/aws-infra.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Infra mode, a key of aws/terraform/infra-modes.json (keep = apply without switching). The ops console dispatches this with its mode.
+        required: false
+        default: keep
+        type: string
+
+permissions:
+  actions: write
+  contents: write
+  id-token: write
+
+concurrency:
+  group: aws-infra
+  cancel-in-progress: false
+
+env:
+  APP_NAME: __AWSOPS_APP_NAME__
+  AWS_REGION: __AWSOPS_REGION__
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && vars.AWS_TERRAFORM_ROLE_ARN != '' && vars.TF_STATE_BUCKET != ''
+    env:
+      TF_IN_AUTOMATION: '1'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: The infra mode
+        id: mode
+        working-directory: aws/terraform
+        env:
+          EVENT: ${{ github.event_name }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          if [ "$EVENT" != workflow_dispatch ] || [ -z "$MODE" ] || [ "$MODE" = keep ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Switch from main." >&2; exit 1; }
+          [[ "$MODE" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "Not a mode name: $MODE" >&2; exit 1; }
+          jq -e --arg m "$MODE" 'has($m)' infra-modes.json > /dev/null || { echo "infra-modes.json has no mode $MODE." >&2; exit 1; }
+          printf '# The infra mode: the ops console and aws-infra.yml write this line.\ninfra_mode = "%s"\n' "$MODE" > mode.auto.tfvars
+          if git diff --quiet -- mode.auto.tfvars; then
+            echo "Already in $MODE mode." | tee -a "$GITHUB_STEP_SUMMARY"; echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit the switch
+        id: switch
+        if: steps.mode.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Infra mode: $MODE (switched by $GITHUB_ACTOR)" -- aws/terraform/mode.auto.tfvars
+          git push origin HEAD:main
+          echo "Switched to $MODE mode." | tee -a "$GITHUB_STEP_SUMMARY"
+          # A push made with the workflow's own token starts no workflow, and AWS
+          # deploy only rolls out the newest commit: the new head of main needs
+          # its own image.
+          gh workflow run aws-build.yml --ref main
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '__AWSOPS_PHP_VERSION__'
+          tools: composer:v2
+          coverage: none
+
+      # Only places the Terraform module under vendor/ (the package ships it).
+      - name: Install the module
+        id: composer
+        env:
+          COMPOSER_AUTH: ${{ secrets.COMPOSER_AUTH }}
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-autoloader --ignore-platform-reqs
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TERRAFORM_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.3
+          terraform_wrapper: false
+
+      - name: terraform init
+        id: init
+        working-directory: aws/terraform
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: >-
+          terraform init -input=false
+          -backend-config="bucket=$TF_STATE_BUCKET"
+          -backend-config="key=$APP_NAME/terraform.tfstate"
+          -backend-config="region=$AWS_REGION"
+          -backend-config=encrypt=true
+          -backend-config=use_lockfile=true
+
+      - name: terraform plan
+        id: plan
+        working-directory: aws/terraform
+        run: terraform plan -input=false -out=tfplan
+
+      - name: terraform apply
+        id: apply
+        working-directory: aws/terraform
+        run: terraform apply -input=false tfplan
+
+      - name: Outputs
+        id: outputs
+        working-directory: aws/terraform
+        run: terraform output
+
+      # The services ignore task definition changes themselves (AWS deploy owns
+      # the image): roll each one whose latest revision differs from the one it
+      # runs in anything but the image and OPS_DEPLOY_COMMIT, keeping both.
+      - name: Roll the services onto new task definitions
+        id: roll
+        env:
+          CLUSTER: ${{ env.APP_NAME }}
+        run: |
+          SERVICES="$APP_NAME-web $APP_NAME-ops"
+          strip='del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)'
+          rolled=()
+          for service in $SERVICES; do
+            role=${service##*-}
+            # shellcheck disable=SC2016 # backticks are a JMESPath literal
+            running=$(aws ecs describe-services --cluster "$CLUSTER" --services "$service" \
+              --query 'services[?status==`ACTIVE`].taskDefinition | [0]' --output text)
+            if [ -z "$running" ] || [ "$running" = None ]; then
+              echo "$service: no active service"; continue
+            fi
+            aws ecs describe-task-definition --task-definition "$running" --query taskDefinition > "$RUNNER_TEMP/running.json"
+            aws ecs describe-task-definition --task-definition "$service" --query taskDefinition > "$RUNNER_TEMP/latest.json"
+            compare="$strip | .containerDefinitions |= map(del(.image) | .environment = [(.environment // [])[] | select(.name != \"OPS_DEPLOY_COMMIT\")])"
+            if [ "$(jq -S "$compare" "$RUNNER_TEMP/running.json")" = "$(jq -S "$compare" "$RUNNER_TEMP/latest.json")" ]; then
+              echo "$service: unchanged"; continue
+            fi
+            # The running role container's image and OPS_DEPLOY_COMMIT, carried over.
+            jq --arg role "$role" --slurpfile running "$RUNNER_TEMP/running.json" '
+              ($running[0].containerDefinitions[] | select(.name == $role)) as $current
+              | .containerDefinitions |= map(if .name == $role then
+                  .image = $current.image
+                  | .environment = ([(.environment // [])[] | select(.name != "OPS_DEPLOY_COMMIT")]
+                    + [($current.environment // [])[] | select(.name == "OPS_DEPLOY_COMMIT")])
+                else . end)' "$RUNNER_TEMP/latest.json" | jq "$strip" > "$RUNNER_TEMP/next.json"
+            arn=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/next.json" \
+              --query taskDefinition.taskDefinitionArn --output text)
+            aws ecs update-service --cluster "$CLUSTER" --service "$service" --task-definition "$arn" > /dev/null
+            echo "$service: rolling onto ${arn##*/}" | tee -a "$GITHUB_STEP_SUMMARY"
+            rolled+=("$service")
+          done
+          if [ "${#rolled[@]}" -gt 0 ]; then
+            aws ecs wait services-stable --cluster "$CLUSTER" --services "${rolled[@]}"
+            echo "Stable: ${rolled[*]}"
+          fi

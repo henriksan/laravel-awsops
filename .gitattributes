@@ -1,0 +1,14 @@
+# The fresh-app proof (examples/) is not shipped in the package's dist.
+# stubs/ and terraform/ must ship: ops:aws:scaffold and the published
+# Terraform root's module source read them from vendor/.
+/examples export-ignore
+
+
+# Development-only paths: never in the dist archive an app installs with composer require.
+/.* export-ignore
+/SPRINTS export-ignore
+/release export-ignore
+/docs/PLAN.md export-ignore
+/docs/adoption export-ignore
+/*.config.json export-ignore
+/CLAUDE.md export-ignore

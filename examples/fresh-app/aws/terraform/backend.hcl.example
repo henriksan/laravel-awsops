@@ -1,0 +1,8 @@
+# Copy to backend.hcl (git-ignored) and fill in the state bucket, then
+# terraform init -backend-config=backend.hcl. aws-infra.yml passes the same
+# values through -backend-config flags.
+bucket       = "your-terraform-state-bucket"
+key          = "fresh-app/terraform.tfstate"
+region       = "eu-west-1"
+encrypt      = true
+use_lockfile = true

@@ -1,0 +1,19 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 8
+    paths:
+        - src
+        - config
+        - database
+        - routes
+    tmpDir: build/phpstan
+    phpVersion:
+        min: 80300
+        max: 80599
+    ignoreErrors:
+        # A package's own config/ is not the host's config_path(), where env() belongs.
+        -
+            identifier: larastan.noEnvCallsOutsideOfConfig
+            path: config/ops.php

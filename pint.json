@@ -1,0 +1,7 @@
+{
+    "preset": "laravel",
+    "exclude": ["examples"],
+    "rules": {
+        "declare_strict_types": true
+    }
+}

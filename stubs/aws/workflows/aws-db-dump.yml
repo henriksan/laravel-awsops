@@ -1,0 +1,166 @@
+name: AWS database dump
+
+# Dumps the app's database for a developer, encrypted to that developer's
+# RSA public key: the module's <name>-db-dump task (db_dump_enabled = true in
+# aws/terraform/app.auto.tfvars) runs pg_dump, encrypts it with a random AES
+# key, encrypts that key to the public key, and uploads both to the private
+# <name>-db-dumps-<account> bucket, whose objects expire after a day. This
+# run then publishes two download links valid for 30 minutes, as an
+# artifact kept for a day. Only the holder of the private key can read the
+# dump; the bucket, the logs and this run only ever see ciphertext.
+#
+# Make a key pair for each dump on your own computer, and pass the last
+# line's output as public_key:
+#   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out dump-key.pem && openssl pkey -in dump-key.pem -pubout | base64 -w0
+#
+# GitHub signs in with OIDC as the module's deploy role, which trusts only
+# repo:<owner>/<repo>:ref:refs/heads/main. No job sets `environment:`: that
+# would change the OIDC subject the role trusts.
+#
+# Repository variables: AWS_DEPLOY_ROLE_ARN.
+on:
+  workflow_dispatch:
+    inputs:
+      public_key:
+        description: Base64 of an RSA public key (PEM), at least 3072 bits
+        required: true
+        type: string
+      request_id:
+        description: Optional reference shown in the run's name
+        required: false
+        type: string
+
+run-name: Database dump ${{ inputs.request_id }}
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: aws-db-dump-${{ github.run_id }}
+
+env:
+  APP_NAME: __AWSOPS_APP_NAME__
+  AWS_REGION: __AWSOPS_REGION__
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    timeout-minutes: 120
+    steps:
+      - name: Check the public key
+        id: key
+        env:
+          PUBLIC_KEY: ${{ inputs.public_key }}
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Run it from main." >&2; exit 1; }
+          if ! printf '%s' "$PUBLIC_KEY" | base64 -d > pub.pem 2>/dev/null; then
+            echo "public_key must be the base64 of a PEM RSA public key." >&2; exit 1
+          fi
+          # OpenSSL reads a public key out of a private one too: refuse those outright.
+          if grep -q 'PRIVATE KEY' pub.pem; then
+            rm -f pub.pem
+            echo "public_key holds a private key: it is no longer private. Make a new key pair and pass only the public key." >&2; exit 1
+          fi
+          if ! grep -qx -- '-----BEGIN PUBLIC KEY-----' pub.pem || ! openssl rsa -pubin -in pub.pem -noout 2>/dev/null; then
+            echo "public_key must be the base64 of a PEM RSA public key." >&2; exit 1
+          fi
+          bits=$(openssl rsa -pubin -in pub.pem -text -noout 2>/dev/null | sed -n 's/.*(\([0-9]*\) bit).*/\1/p' | head -n 1)
+          [ "${bits:-0}" -ge 3072 ] || { echo "public_key must be RSA of at least 3072 bits (got ${bits:-none})." >&2; exit 1; }
+          echo "RSA public key of $bits bits."
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Dump
+        id: dump
+        env:
+          PUBLIC_KEY: ${{ inputs.public_key }}
+        run: |
+          if ! aws ecs describe-task-definition --task-definition "$APP_NAME-db-dump" > /dev/null 2>&1; then
+            echo "::error::Developer dumps are off: set db_dump_enabled = true in aws/terraform/app.auto.tfvars and apply"; exit 1
+          fi
+          prefix="dumps/$(date -u +%Y%m%d-%H%M%S)-$GITHUB_RUN_ID"
+          network=$(aws ecs describe-services --cluster "$APP_NAME" --services "$APP_NAME-ops" \
+            --query 'services[0].networkConfiguration' --output json)
+          overrides=$(jq -cn --arg prefix "$prefix" --arg key "$PUBLIC_KEY" \
+            '{containerOverrides:[{name:"db-dump",environment:[{name:"DUMP_PREFIX",value:$prefix},{name:"DUMP_PUBLIC_KEY",value:$key}]}]}')
+          task=$(aws ecs run-task --cluster "$APP_NAME" --launch-type FARGATE \
+            --task-definition "$APP_NAME-db-dump" --network-configuration "$network" \
+            --overrides "$overrides" --started-by "db-dump-$GITHUB_RUN_ID" \
+            --query 'tasks[0].taskArn' --output text)
+          echo "Task: ${task##*/}"
+          stream="db-dump/db-dump/${task##*/}"
+          token=""
+          deadline=$(( $(date +%s) + 100 * 60 ))
+          print_logs() {
+            local page next
+            while :; do
+              page=$(aws logs get-log-events --log-group-name "/ecs/$APP_NAME" --log-stream-name "$stream" \
+                --start-from-head ${token:+--next-token "$token"} --output json 2>/dev/null) || return 0
+              jq -r '.events[].message' <<< "$page"
+              next=$(jq -r .nextForwardToken <<< "$page")
+              [ "$next" = "$token" ] && return 0
+              token=$next
+            done
+          }
+          while :; do
+            status=$(aws ecs describe-tasks --cluster "$APP_NAME" --tasks "$task" --query 'tasks[0].lastStatus' --output text)
+            print_logs
+            [ "$status" = "STOPPED" ] && break
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "Timeout after 100 minutes: stopping the task." >&2
+              aws ecs stop-task --cluster "$APP_NAME" --task "$task" --reason "AWS database dump timeout" > /dev/null
+              aws ecs wait tasks-stopped --cluster "$APP_NAME" --tasks "$task"
+              print_logs
+              exit 1
+            fi
+            sleep 15
+          done
+          sleep 5
+          print_logs
+          code=$(aws ecs describe-tasks --cluster "$APP_NAME" --tasks "$task" \
+            --query "tasks[0].containers[?name=='db-dump'] | [0].exitCode" --output text)
+          echo "Exit code: $code"
+          [ "$code" = "0" ] || { echo "::error::The dump task failed (exit code $code)."; exit 1; }
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+
+      - name: Download links
+        id: links
+        env:
+          PREFIX: ${{ steps.dump.outputs.prefix }}
+        run: |
+          bucket="$APP_NAME-db-dumps-$(aws sts get-caller-identity --query Account --output text)"
+          mkdir -p links
+          for object in key.enc dump.enc; do
+            aws s3 presign "s3://$bucket/$PREFIX/$object" --expires-in 1800 > "links/$object.url"
+          done
+          echo "Links for $PREFIX, valid for 30 minutes."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-dump-links
+          path: links/
+          retention-days: 1
+
+      - name: Summary
+        id: summary
+        run: |
+          # shellcheck disable=SC2016 # the developer's commands, printed as written
+          {
+            echo "### Database dump"
+            echo "Within 30 minutes, on the computer that holds dump-key.pem:"
+            echo '```bash'
+            echo "gh run download $GITHUB_RUN_ID --repo $GITHUB_REPOSITORY --name db-dump-links --dir links"
+            echo 'curl -fsS -o key.enc "$(cat links/key.enc.url)"'
+            echo 'curl -fsS -o dump.enc "$(cat links/dump.enc.url)"'
+            echo 'sha256sum key.enc dump.enc   # compare with the lines in the Dump step log'
+            echo 'openssl pkeyutl -decrypt -inkey dump-key.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in key.enc -out key'
+            echo 'openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass file:key -in dump.enc -out dump'
+            echo 'rm key key.enc dump.enc'
+            echo 'pg_restore --no-owner --no-privileges -d <local database> dump'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

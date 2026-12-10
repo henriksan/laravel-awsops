@@ -1,0 +1,95 @@
+{
+    "name": "henriksan/laravel-awsops",
+    "description": "Self-monitoring, a multi-app ops console, telemetry through the queue and an AWS Fargate kit for Laravel.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "laravel",
+        "aws",
+        "fargate",
+        "monitoring",
+        "ops",
+        "telemetry"
+    ],
+    "homepage": "https://github.com/henriksan/laravel-awsops",
+    "authors": [
+        {
+            "name": "Henrik Sandin",
+            "homepage": "https://github.com/henriksan"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/henriksan/laravel-awsops/issues",
+        "source": "https://github.com/henriksan/laravel-awsops",
+        "docs": "https://github.com/henriksan/laravel-awsops/tree/main/docs",
+        "security": "https://github.com/henriksan/laravel-awsops/security/policy"
+    },
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/henriksan/nightowl-agent",
+            "no-api": true
+        }
+    ],
+    "require": {
+        "php": "^8.3",
+        "ext-sodium": "*",
+        "brick/math": "^0.14.2|^0.15|^0.16|^0.17|^0.18|^0.19|^0.20|^1.0",
+        "laravel/framework": "^12.0|^13.0"
+    },
+    "require-dev": {
+        "aws/aws-sdk-php": "^3.300",
+        "filament/filament": "^5",
+        "larastan/larastan": "^3.0",
+        "laravel/fortify": "^1.40",
+        "laravel/nightwatch": "^1.26",
+        "laravel/pint": "^1.18",
+        "nightowl/agent": "2.4.8",
+        "orchestra/testbench": "^10.0|^11.0",
+        "pestphp/pest": "^4.0",
+        "pestphp/pest-plugin-laravel": "^4.0",
+        "rector/rector": "^2.0",
+        "symfony/yaml": "^7.0|^8.0"
+    },
+    "suggest": {
+        "filament/filament": "Required by the console role (^5).",
+        "aws/aws-sdk-php": "Required by the console role (^3).",
+        "laravel/fortify": "TOTP for the default Operators implementation (^1.40).",
+        "laravel/nightwatch": "Telemetry through the queue (^1.26).",
+        "nightowl/agent": "Telemetry through the queue: the NightOwl writer (2.4.8, from the VCS repository https://github.com/henriksan/nightowl-agent).",
+        "ext-intl": "Required by the console role: metric formatting (Illuminate\\Support\\Number)."
+    },
+    "autoload": {
+        "psr-4": {
+            "LaravelAwsOps\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "LaravelAwsOps\\Tests\\": "tests/",
+            "Workbench\\App\\": "workbench/app/",
+            "Workbench\\Database\\Seeders\\": "workbench/database/seeders/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "LaravelAwsOps\\OpsServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "vendor/bin/pest",
+        "analyse": "vendor/bin/phpstan analyse --memory-limit=1G",
+        "format": "vendor/bin/pint",
+        "refactor": "vendor/bin/rector"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
