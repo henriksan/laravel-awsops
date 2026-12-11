@@ -4,7 +4,7 @@
 # ops:aws:scaffold, which chose PHP_VERSION from composer.json and
 # composer.lock. Pin the base images by digest in your copy.
 
-ARG PHP_VERSION=8.4
+ARG PHP_VERSION=8.6
 ARG FRANKENPHP_VERSION=1
 ARG NODE_VERSION=22
 
@@ -22,7 +22,8 @@ RUN mkdir -p public/build && if [ -f package.json ]; then npm run build; fi
 FROM dunglas/frankenphp:${FRANKENPHP_VERSION}-php${PHP_VERSION}-bookworm AS runtime
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-RUN install-php-extensions pcntl bcmath intl zip gd exif opcache pdo_pgsql pgsql redis
+# phpredis 6.3 does not compile on PHP 8.6: 6.4.0RC2 until 6.4.0 final.
+RUN install-php-extensions pcntl bcmath intl zip gd exif opcache pdo_pgsql pgsql redis-6.4.0RC2
 RUN apt-get update && apt-get install -y --no-install-recommends supervisor && rm -rf /var/lib/apt/lists/*
 
 COPY docker/php.ini "$PHP_INI_DIR/conf.d/zz-app.ini"

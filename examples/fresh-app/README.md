@@ -19,7 +19,7 @@ command wrote it.
 php artisan ops:aws:scaffold --force --name=fresh-app --region=eu-west-1
 ```
 
-`composer.json` sets `config.platform.php` to 8.4.0, so the image is built on PHP 8.4.
+`composer.json` sets `config.platform.php` to 8.6.0, so the image is built on PHP 8.6.
 
 ## The package and the lock
 

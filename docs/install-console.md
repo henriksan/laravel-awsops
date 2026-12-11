@@ -8,15 +8,17 @@ Back to the [documentation index](README.md).
 
 ## Requirements
 
-- Everything the [agent](install-agent.md#requirements) needs (PHP 8.3+, `ext-sodium`,
-  Laravel 12 or 13).
-- `filament/filament ^5` and `aws/aws-sdk-php ^3`. With the console on and either missing,
-  the app refuses to boot and names the missing package.
+- Everything the [agent](install-agent.md#requirements) needs (PHP 8.6+, `ext-sodium`,
+  Laravel 13, Filament 5).
+- `aws/aws-sdk-php ^3`. With the console on and it missing, the app refuses to boot and names
+  the missing package.
+- For the AWS pages that change infrastructure: the app's repository on GitHub, with the AWS
+  kit's workflows and a GitHub token for Infra mode ([the AWS kit](aws.md)).
 - `ext-intl`, for metric formatting on the AWS pages.
 - Optional: `laravel/fortify` for TOTP through the default `Operators` implementation.
 
 ```bash
-composer require henriksan/laravel-awsops filament/filament:^5 aws/aws-sdk-php:^3
+composer require henriksan/laravel-awsops aws/aws-sdk-php:^3
 php artisan vendor:publish --tag=ops-config
 php artisan vendor:publish --tag=ops-migrations
 php artisan migrate

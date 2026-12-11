@@ -4,6 +4,10 @@ The package ships a Terraform module that runs one Laravel app on AWS Fargate, a
 scaffolds a ready-to-apply root and five GitHub workflows into your app, and the console pages
 that read and switch it.
 
+It needs the app's repository on **GitHub**: the workflows build, deploy and change the
+infrastructure through GitHub Actions, which reach AWS by OIDC (no AWS keys stored in GitHub),
+and the console's Infra mode page starts the infra workflow with a GitHub token.
+
 Back to the [documentation index](README.md).
 
 - Module reference: [terraform/modules/laravel-fargate-app/README.md](../terraform/modules/laravel-fargate-app/README.md)
@@ -14,7 +18,7 @@ Back to the [documentation index](README.md).
 
 ```bash
 php artisan ops:aws:scaffold
-php artisan ops:aws:scaffold --name=shop --region=eu-west-1 --php=8.4
+php artisan ops:aws:scaffold --name=shop --region=eu-west-1 --php=8.6
 ```
 
 The command is offered whatever roles are on. Its options:
@@ -22,7 +26,7 @@ The command is offered whatever roles are on. Its options:
 - **`--name`**: the app name, 2 to 20 lowercase letters, digits and single hyphens, starting
   with a letter (default: `APP_NAME`, slugged).
 - **`--region`**: the AWS region (default: `ops.aws.region`).
-- **`--php`**: the image's PHP version as `major.minor`, at least 8.3. By default it is the
+- **`--php`**: the image's PHP version as `major.minor`, at least 8.6. By default it is the
   lowest supported minor that `composer.json` and `composer.lock` allow, or
   `config.platform.php`. A requirement it cannot read stops the command and suggests `--php`.
 - **`--force`**: overwrite files that exist.

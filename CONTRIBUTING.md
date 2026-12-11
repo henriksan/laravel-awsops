@@ -6,7 +6,7 @@ privately as described in the [security policy](SECURITY.md), never in a public 
 
 ## Development setup
 
-You need PHP 8.3 or newer with the `sodium`, `pdo_sqlite`, `pdo_pgsql`, `zlib` and
+You need PHP 8.6 or newer with the `sodium`, `pdo_sqlite`, `pdo_pgsql`, `zlib` and
 `intl` extensions.
 
 ```bash

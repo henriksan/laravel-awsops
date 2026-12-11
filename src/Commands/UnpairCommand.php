@@ -32,8 +32,7 @@ final class UnpairCommand extends Command
             return self::FAILURE;
         }
 
-        $argument = $this->argument('key_id');
-        $id = strtolower(is_string($argument) ? $argument : '');
+        $id = strtolower($this->argument('key_id'));
 
         if (preg_match('/^[0-9a-f]{64}\z/', $id) !== 1) {
             $this->error('That is not a key id (64 hexadecimal characters).');

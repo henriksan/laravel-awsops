@@ -18,7 +18,7 @@
         }
     ],
     "require": {
-        "php": "^8.3",
+        "php": "^8.6",
         "henriksan/laravel-awsops": "dev-main",
         "laravel/framework": "^13.17",
         "laravel/octane": "^2.0",
@@ -95,7 +95,7 @@
             "php-http/discovery": true
         },
         "platform": {
-            "php": "8.4.0"
+            "php": "8.6.0"
         }
     },
     "minimum-stability": "stable",

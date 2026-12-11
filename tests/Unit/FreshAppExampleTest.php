@@ -49,7 +49,7 @@ it('is a Laravel app requiring the package and Octane from the staged path', fun
         ->and($composer['repositories'][0]['type'])->toBe('path')
         ->and($composer['repositories'][0]['url'])->toBe('packages/laravel-awsops')
         ->and($composer['repositories'][0]['options']['symlink'])->toBeFalse()
-        ->and((string) $composer['config']['platform']['php'])->toMatch('/^8\.4\.\d+$/');
+        ->and((string) $composer['config']['platform']['php'])->toMatch('/^8\.6\.\d+$/');
 });
 
 it('commits no secrets, dependencies or generated files', function () use ($example): void {

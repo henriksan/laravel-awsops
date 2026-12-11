@@ -56,44 +56,44 @@ it('chooses the lowest PHP the kit builds that every requirement allows', functi
         }
     }
 })->with([
-    '^8.3' => [['require' => ['php' => '^8.3']], null, '8.5.13', '8.3', 'composer.json require.php ^8.3'],
-    '^8.4|^8.3' => [['require' => ['php' => '^8.4|^8.3']], null, '8.5.13', '8.3', 'composer.json require.php'],
-    '^8.3|^8.4' => [['require' => ['php' => '^8.3|^8.4']], null, '8.5.13', '8.3', 'composer.json require.php'],
-    '>=8.4 <8.5' => [['require' => ['php' => '>=8.4 <8.5']], null, '8.5.13', '8.4', 'composer.json require.php'],
-    '<8.5 >=8.4' => [['require' => ['php' => '<8.5 >=8.4']], null, '8.5.13', '8.4', 'composer.json require.php'],
-    '<8.5,>=8.4' => [['require' => ['php' => '<8.5,>=8.4']], null, '8.5.13', '8.4', 'composer.json require.php'],
-    '>=8.2 <8.5' => [['require' => ['php' => '>=8.2 <8.5']], null, '8.5.13', '8.3', 'composer.json require.php'],
-    '~8.4.0' => [['require' => ['php' => '~8.4.0']], null, '8.5.13', '8.4', 'composer.json require.php'],
-    '8.4.*' => [['require' => ['php' => '8.4.*']], null, '8.5.13', '8.4', 'composer.json require.php'],
-    '^8' => [['require' => ['php' => '^8']], null, '8.5.13', '8.3', 'composer.json require.php'],
-    '>=8.4.5' => [['require' => ['php' => '>=8.4.5']], null, '8.5.13', '8.4', 'composer.json require.php'],
-    '8.3 - 8.6' => [['require' => ['php' => '8.3 - 8.6']], null, '8.5.13', '8.3', 'composer.json require.php'],
-    'lock needs 8.4' => [['require' => ['php' => '^8.3']], $awsKitLock([['symfony/console', '>=8.4.1']]), '8.5.13', '8.4', 'composer.json require.php ^8.3 and composer.lock'],
-    'lock with hyphen range' => [['require' => ['php' => '^8.3']], $awsKitLock([['nette/schema', '8.1 - 8.6'], ['acme/b', '^8.2']]), '8.5.13', '8.3', 'composer.json require.php ^8.3 and composer.lock'],
-    'dev packages ignored' => [['require' => ['php' => '^8.3']], $awsKitLock([], [['acme/dev', '>=8.5']]), '8.5.13', '8.3', 'composer.json require.php ^8.3'],
-    'lock only' => [['require' => []], $awsKitLock([['acme/a', '>=8.4']]), '8.5.13', '8.4', 'composer.lock'],
-    'platform 8.5.0' => [['require' => ['php' => '^8.3'], 'config' => ['platform' => ['php' => '8.5.0']]], null, '8.4.2', '8.5', 'composer.json config.platform.php 8.5.0'],
-    'platform 8.4' => [['require' => ['php' => '^8.3'], 'config' => ['platform' => ['php' => '8.4']]], $awsKitLock([['acme/a', '>=8.4.1']]), '8.5.13', '8.4', 'composer.json config.platform.php 8.4'],
-    'no composer files' => [null, null, '8.5.13', '8.5', 'the running PHP 8.5.13'],
-    'empty composer.json' => [[], null, '8.4.2', '8.4', 'the running PHP 8.4.2'],
+    '^8.6' => [['require' => ['php' => '^8.6']], null, '8.6.1', '8.6', 'composer.json require.php ^8.6'],
+    '^8.6|^8.5' => [['require' => ['php' => '^8.6|^8.5']], null, '8.6.1', '8.6', 'composer.json require.php'],
+    '^8.5|^8.6' => [['require' => ['php' => '^8.5|^8.6']], null, '8.6.1', '8.6', 'composer.json require.php'],
+    '>=8.6 <8.7' => [['require' => ['php' => '>=8.6 <8.7']], null, '8.6.1', '8.6', 'composer.json require.php'],
+    '<8.7 >=8.6' => [['require' => ['php' => '<8.7 >=8.6']], null, '8.6.1', '8.6', 'composer.json require.php'],
+    '<8.7,>=8.6' => [['require' => ['php' => '<8.7,>=8.6']], null, '8.6.1', '8.6', 'composer.json require.php'],
+    '>=8.2 <8.7' => [['require' => ['php' => '>=8.2 <8.7']], null, '8.6.1', '8.6', 'composer.json require.php'],
+    '~8.6.0' => [['require' => ['php' => '~8.6.0']], null, '8.6.1', '8.6', 'composer.json require.php'],
+    '8.6.*' => [['require' => ['php' => '8.6.*']], null, '8.6.1', '8.6', 'composer.json require.php'],
+    '^8' => [['require' => ['php' => '^8']], null, '8.6.1', '8.6', 'composer.json require.php'],
+    '>=8.6.5' => [['require' => ['php' => '>=8.6.5']], null, '8.6.1', '8.6', 'composer.json require.php'],
+    '8.3 - 8.6' => [['require' => ['php' => '8.3 - 8.6']], null, '8.6.1', '8.6', 'composer.json require.php'],
+    'lock needs 8.6' => [['require' => ['php' => '^8.3']], $awsKitLock([['symfony/console', '>=8.6.1']]), '8.6.1', '8.6', 'composer.json require.php ^8.3 and composer.lock'],
+    'lock with hyphen range' => [['require' => ['php' => '^8.3']], $awsKitLock([['nette/schema', '8.1 - 8.6'], ['acme/b', '^8.2']]), '8.6.1', '8.6', 'composer.json require.php ^8.3 and composer.lock'],
+    'dev packages ignored' => [['require' => ['php' => '^8.3']], $awsKitLock([], [['acme/dev', '>=8.7']]), '8.6.1', '8.6', 'composer.json require.php ^8.3'],
+    'lock only' => [['require' => []], $awsKitLock([['acme/a', '>=8.6']]), '8.6.1', '8.6', 'composer.lock'],
+    'platform 8.6.0' => [['require' => ['php' => '^8.3'], 'config' => ['platform' => ['php' => '8.6.0']]], null, '8.6.1', '8.6', 'composer.json config.platform.php 8.6.0'],
+    'platform 8.6' => [['require' => ['php' => '^8.3'], 'config' => ['platform' => ['php' => '8.6']]], $awsKitLock([['acme/a', '>=8.6.1']]), '8.6.1', '8.6', 'composer.json config.platform.php 8.6'],
+    'no composer files' => [null, null, '8.6.1', '8.6', 'the running PHP 8.6.1'],
+    'empty composer.json' => [[], null, '8.6.0', '8.6', 'the running PHP 8.6.0'],
 ]);
 
 it('gives the same choice whatever the order', function (string $left, string $right): void {
-    $a = AwsKit::phpVersion(['require' => ['php' => $left]], null, '8.5.13');
-    $b = AwsKit::phpVersion(['require' => ['php' => $right]], null, '8.5.13');
+    $a = AwsKit::phpVersion(['require' => ['php' => $left]], null, '8.6.1');
+    $b = AwsKit::phpVersion(['require' => ['php' => $right]], null, '8.6.1');
 
     expect($a['version'])->toBe($b['version']);
 })->with([
-    ['>=8.4 <8.5', '<8.5 >=8.4'],
-    ['>=8.4,<8.5', '<8.5,>=8.4'],
-    ['^8.3|^8.4', '^8.4|^8.3'],
-    ['^8.3 || ^8.4', '^8.4||^8.3'],
-    ['>= 8.4 < 8.5', '<8.5 >= 8.4'],
+    ['>=8.6 <8.7', '<8.7 >=8.6'],
+    ['>=8.6,<8.7', '<8.7,>=8.6'],
+    ['^8.5|^8.6', '^8.6|^8.5'],
+    ['^8.5 || ^8.6', '^8.6||^8.5'],
+    ['>= 8.6 < 8.7', '<8.7 >= 8.6'],
 ]);
 
-it('picks 8.4 for both orders of >=8.4 <8.5', function (): void {
-    expect(AwsKit::phpVersion(['require' => ['php' => '<8.5 >=8.4']], null, '8.5.13')['version'])->toBe('8.4')
-        ->and(AwsKit::phpVersion(['require' => ['php' => '>=8.4 <8.5']], null, '8.5.13')['version'])->toBe('8.4');
+it('picks 8.6 for both orders of >=8.6 <8.7', function (): void {
+    expect(AwsKit::phpVersion(['require' => ['php' => '<8.7 >=8.6']], null, '8.6.1')['version'])->toBe('8.6')
+        ->and(AwsKit::phpVersion(['require' => ['php' => '>=8.6 <8.7']], null, '8.6.1')['version'])->toBe('8.6');
 });
 
 it('refuses requirements it cannot read or the kit cannot build', function (?array $composer, ?array $lock, string $running, array $fragments): void {
@@ -111,20 +111,20 @@ it('refuses requirements it cannot read or the kit cannot build', function (?arr
 
     $this->fail('No refusal');
 })->with([
-    'stability flag' => [['require' => ['php' => '^8.3@dev']], null, '8.5.13', ['^8.3@dev']],
-    'dev version' => [['require' => ['php' => '8.4.x-dev']], null, '8.5.13', ['8.4.x-dev']],
-    'dev branch' => [['require' => ['php' => 'dev-main']], null, '8.5.13', ['dev-main']],
-    'exact patch' => [['require' => ['php' => '8.4.3']], null, '8.5.13', ['No PHP the kit builds', "'8.4.3'"]],
-    '^7.4' => [['require' => ['php' => '^7.4']], null, '8.5.13', ['No PHP the kit builds']],
-    '>=8.6' => [['require' => ['php' => '>=8.6']], null, '8.5.13', ['No PHP the kit builds']],
-    '<8.3' => [['require' => ['php' => '<8.3']], null, '8.5.13', ['No PHP the kit builds']],
-    'lock conflict' => [['require' => ['php' => '^8.3']], $awsKitLock([['acme/old', '<8.4'], ['acme/new', '>=8.5']]), '8.5.13', ['acme/old', 'acme/new']],
-    'unreadable lock' => [['require' => ['php' => '^8.3']], $awsKitLock([['acme/odd', '>=8.1-dev']]), '8.5.13', ['composer.lock acme/odd']],
-    'platform 8.2.0' => [['config' => ['platform' => ['php' => '8.2.0']]], null, '8.5.13', ['8.3, 8.4 and 8.5']],
-    'platform 8.6.0' => [['config' => ['platform' => ['php' => '8.6.0']]], null, '8.5.13', ['8.3, 8.4 and 8.5']],
-    'platform latest' => [['config' => ['platform' => ['php' => 'latest']]], null, '8.5.13', ['is not a PHP version']],
-    'platform against require' => [['require' => ['php' => '~8.4.0'], 'config' => ['platform' => ['php' => '8.5.0']]], null, '8.5.13', ['does not meet']],
-    'unsupported running PHP' => [null, null, '8.6.1', ['8.6.1']],
+    'stability flag' => [['require' => ['php' => '^8.6@dev']], null, '8.6.1', ['^8.6@dev']],
+    'dev version' => [['require' => ['php' => '8.6.x-dev']], null, '8.6.1', ['8.6.x-dev']],
+    'dev branch' => [['require' => ['php' => 'dev-main']], null, '8.6.1', ['dev-main']],
+    'exact patch' => [['require' => ['php' => '8.6.3']], null, '8.6.1', ['No PHP the kit builds', "'8.6.3'"]],
+    '^7.4' => [['require' => ['php' => '^7.4']], null, '8.6.1', ['No PHP the kit builds']],
+    '>=8.7' => [['require' => ['php' => '>=8.7']], null, '8.6.1', ['No PHP the kit builds']],
+    '<8.6' => [['require' => ['php' => '<8.6']], null, '8.6.1', ['No PHP the kit builds']],
+    'lock conflict' => [['require' => ['php' => '^8.3']], $awsKitLock([['acme/old', '<8.6'], ['acme/new', '>=8.6']]), '8.6.1', ["acme/old '<8.6'"]],
+    'unreadable lock' => [['require' => ['php' => '^8.3']], $awsKitLock([['acme/odd', '>=8.1-dev']]), '8.6.1', ['composer.lock acme/odd']],
+    'platform 8.5.0' => [['config' => ['platform' => ['php' => '8.5.0']]], null, '8.6.1', ['8.6']],
+    'platform 8.7.0' => [['config' => ['platform' => ['php' => '8.7.0']]], null, '8.6.1', ['8.6']],
+    'platform latest' => [['config' => ['platform' => ['php' => 'latest']]], null, '8.6.1', ['is not a PHP version']],
+    'platform against require' => [['require' => ['php' => '~8.5.0'], 'config' => ['platform' => ['php' => '8.6.0']]], null, '8.6.1', ['does not meet']],
+    'unsupported running PHP' => [null, null, '8.7.1', ['8.7.1']],
 ]);
 
 it('builds the PHP versions the package is tested and allowed on', function (): void {
@@ -142,11 +142,11 @@ it('builds the PHP versions the package is tested and allowed on', function (): 
 });
 
 it('validates --php values', function (): void {
-    foreach (['8.3', '8.4', '8.5', '8.6'] as $valid) {
+    foreach (['8.6', '8.7'] as $valid) {
         expect(AwsKit::validPhp($valid))->toBeTrue($valid);
     }
 
-    foreach (['8', '8.2', 'eight', '8.4.1'] as $invalid) {
+    foreach (['8', '8.2', '8.5', 'eight', '8.6.1'] as $invalid) {
         expect(AwsKit::validPhp($invalid))->toBeFalse($invalid);
     }
 });

@@ -54,12 +54,24 @@ it('restricts to the IP allow-list', function (): void {
     $this->agentGet('v1/health', server: ['REMOTE_ADDR' => '10.1.2.3'])->assertNotFound();
 });
 
+it('refuses an IP outside the allow-list with a bare 404, without a trace even in debug mode', function (): void {
+    $this->bootAgent(config: ['ops.agent.allowed_ips' => ['10.0.0.0/8'], 'app.debug' => true]);
+
+    $body = (string) $this->agentGet('v1/health')->assertNotFound()->baseResponse->getContent();
+
+    expect($body)->toBe('Not Found')
+        ->and($body)->not->toContain(dirname(__DIR__, 3));
+});
+
 it('rate-limits per client IP', function (): void {
-    $this->bootAgent(config: ['ops.agent.rate_limit' => 2]);
+    $this->bootAgent(config: ['ops.agent.rate_limit' => 2, 'app.debug' => true]);
 
     $this->getJson('/ops-agent/v1/health')->assertStatus(401);
     $this->agentGet('v1/health')->assertOk();
-    $this->agentGet('v1/health')->assertStatus(429);
+    $refused = $this->agentGet('v1/health')->assertStatus(429)->assertHeader('Retry-After');
+
+    // Answered by the limiter, not thrown: no debug page with the app's paths.
+    expect((string) $refused->baseResponse->getContent())->toBe('Too Many Requests');
 
     $this->withServerVariables(['REMOTE_ADDR' => '10.9.9.9'])->getJson('/ops-agent/v1/health')->assertStatus(401);
 });

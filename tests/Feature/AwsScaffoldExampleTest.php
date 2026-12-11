@@ -41,6 +41,6 @@ it('scaffolds the example on the platform PHP', function (): void {
     $platform = $composer['config']['platform']['php'];
 
     expect(Artisan::call('ops:aws:scaffold', ['--name' => 'fresh-app', '--region' => 'eu-west-1']))->toBe(0)
-        ->and(Artisan::output())->toContain("PHP 8.4 (composer.json config.platform.php {$platform})")
-        ->and((string) file_get_contents($this->example.'/Dockerfile'))->toContain('ARG PHP_VERSION=8.4');
+        ->and(Artisan::output())->toContain("PHP 8.6 (composer.json config.platform.php {$platform})")
+        ->and((string) file_get_contents($this->example.'/Dockerfile'))->toContain('ARG PHP_VERSION=8.6');
 });

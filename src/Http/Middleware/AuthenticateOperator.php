@@ -7,6 +7,7 @@ namespace LaravelAwsOps\Http\Middleware;
 use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use LaravelAwsOps\Console\ConsolePermission;
 use LaravelAwsOps\Filament\ConsolePanelProvider;
@@ -55,6 +56,7 @@ class AuthenticateOperator extends Authenticate
         throw new AuthenticationException('Unauthenticated.', $guards, $request->expectsJson() ? null : $signIn);
     }
 
+    /** @param  Request  $request  untyped, as Filament's Authenticate::redirectTo() declares it */
     protected function redirectTo($request): ?string
     {
         return self::signInUrl();

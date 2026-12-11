@@ -73,6 +73,7 @@ use LaravelAwsOps\Telemetry\TelemetryConfig;
 use LaravelAwsOps\Telemetry\TelemetryCounters;
 use LaravelAwsOps\Telemetry\TelemetrySchedule;
 use LaravelAwsOps\Telemetry\TelemetryWiring;
+use Symfony\Component\HttpFoundation\Response;
 
 final class OpsServiceProvider extends ServiceProvider
 {
@@ -380,9 +381,18 @@ final class OpsServiceProvider extends ServiceProvider
     {
         $this->registerAgentRoutes();
 
+        // The 429 is answered by the limit, not thrown: a thrown
+        // ThrottleRequestsException is rendered by the app's handler, and
+        // with APP_DEBUG on that body carries a stack trace with its paths.
         RateLimiter::for(
             self::AgentRateLimiter,
-            static fn (Request $request): Limit => Limit::perMinute(self::agentRateLimit())->by('ops-agent|'.$request->ip()),
+            static fn (Request $request): Limit => Limit::perMinute(self::agentRateLimit())
+                ->by('ops-agent|'.$request->ip())
+                ->response(static fn (Request $request, array $headers): Response => new Response(
+                    Response::$statusTexts[Response::HTTP_TOO_MANY_REQUESTS],
+                    Response::HTTP_TOO_MANY_REQUESTS,
+                    ['Content-Type' => 'text/plain; charset=UTF-8', ...$headers],
+                )),
         );
 
         // Laravel keeps no record of scheduled runs; these fail-open

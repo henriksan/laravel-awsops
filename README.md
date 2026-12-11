@@ -2,13 +2,13 @@
 
 Self-monitoring, a multi-app ops console, telemetry through the queue, and an AWS Fargate kit for Laravel.
 
-> **Status:** 0.1.0 — first public release; 0.x minors may break, see the
+> **Status:** 0.3.0 — 0.x minors may break, see the
 > [versioning policy](CONTRIBUTING.md#versioning).
 
 ## Two roles
 
 - **Agent** runs in every app. It answers signed requests from a console: health, queues, cache,
-  database, schedule, Horizon and APM reads, and a few audited writes. It needs no Filament.
+  database, schedule, Horizon and APM reads, and a few audited writes.
 - **Console** is the ops panel that watches many apps: fleet, nodes, alarms, logs, costs,
   secrets, Artisan, infra mode and APM. It needs Filament 5 and the AWS SDK 3.
 
@@ -26,9 +26,14 @@ Both roles are off by default and are independent of each other.
 
 ## Requirements
 
-- PHP 8.3+ with `ext-sodium`
-- Laravel 12 or 13
-- Console role only: `filament/filament ^5`, `aws/aws-sdk-php ^3` and `ext-intl`
+- PHP 8.6+ with `ext-sodium`
+- Laravel 13
+- Filament 5 (`filament/filament ^5`, installed with the package): the ops console is a Filament
+  panel
+- Console role: `aws/aws-sdk-php ^3` and `ext-intl`
+- AWS: the app's repository on GitHub. The AWS kit deploys through GitHub Actions (OIDC to AWS,
+  no stored AWS keys), and the console's Infra mode page switches modes by starting a GitHub
+  workflow, with a fine-grained GitHub token (see [the AWS kit](docs/aws.md))
 - Telemetry only: `laravel/nightwatch ^1.26` and `nightowl/agent 2.4.8`
 
 ## Installation

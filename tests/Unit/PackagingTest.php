@@ -14,23 +14,24 @@ it('declares name, licence and PSR-4 roots', function (): void {
         ->and($manifest['autoload-dev']['psr-4']['LaravelAwsOps\\Tests\\'])->toBe('tests/');
 });
 
-it('requires PHP ^8.3, ext-sodium, Laravel 12|13 and brick/math only', function (): void {
+it('requires PHP ^8.6, ext-sodium, Laravel 13, Filament 5 and brick/math only', function (): void {
     $require = PackageFiles::composer()['require'];
     $keys = array_keys($require);
     sort($keys);
 
-    expect($keys)->toBe(['brick/math', 'ext-sodium', 'laravel/framework', 'php'])
-        ->and($require['php'])->toBe('^8.3')
+    expect($keys)->toBe(['brick/math', 'ext-sodium', 'filament/filament', 'laravel/framework', 'php'])
+        ->and($require['php'])->toBe('^8.6')
+        ->and(PackageFiles::majors($require['filament/filament']))->toBe([5])
         ->and($require['ext-sodium'])->toBe('*')
-        ->and(PackageFiles::majors($require['laravel/framework']))->toBe([12, 13]);
+        ->and(PackageFiles::majors($require['laravel/framework']))->toBe([13]);
 });
 
-it('keeps Filament a suggestion for installs and a dev dependency only', function (): void {
+it('requires Filament for every install, not as a suggestion or a dev dependency', function (): void {
     $manifest = PackageFiles::composer();
 
-    expect($manifest['suggest']['filament/filament'])->toContain('^5')->toContain('console')
-        ->and($manifest['require'])->not->toHaveKey('filament/filament')
-        ->and(PackageFiles::majors($manifest['require-dev']['filament/filament']))->toBe([5]);
+    expect($manifest['require'])->toHaveKey('filament/filament')
+        ->and($manifest['suggest'])->not->toHaveKey('filament/filament')
+        ->and($manifest['require-dev'])->not->toHaveKey('filament/filament');
 });
 
 it('keeps the AWS SDK a suggestion for installs and a dev dependency only', function (): void {
@@ -49,12 +50,11 @@ it('keeps Fortify optional', function (): void {
         ->and($manifest['require'])->not->toHaveKey('laravel/fortify');
 });
 
-it('installs the AWS SDK and Filament for development only', function (): void {
+it('installs the AWS SDK for development only', function (): void {
     $require = PackageFiles::composer()['require'];
 
     expect(InstalledVersions::isInstalled('filament/filament'))->toBeTrue()
         ->and(InstalledVersions::isInstalled('aws/aws-sdk-php'))->toBeTrue()
-        ->and($require)->not->toHaveKey('filament/filament')
         ->and($require)->not->toHaveKey('aws/aws-sdk-php');
 });
 
@@ -71,18 +71,17 @@ it('publishes no author e-mail', function (): void {
 it('pins the dev toolchain', function (): void {
     $requireDev = PackageFiles::composer()['require-dev'];
 
-    expect($requireDev['pestphp/pest'])->toStartWith('^4')
-        ->and(PackageFiles::majors($requireDev['orchestra/testbench']))->toBe([10, 11])
+    expect($requireDev['pestphp/pest'])->toStartWith('^5')
+        ->and(PackageFiles::majors($requireDev['orchestra/testbench']))->toBe([11])
         ->and($requireDev)->toHaveKeys(['larastan/larastan', 'laravel/pint', 'rector/rector']);
 });
 
-it('runs the CI matrix over PHP 8.3/8.4/8.5 and Laravel 12/13', function (): void {
+it('runs the CI matrix over PHP 8.6 and Laravel 13', function (): void {
     $matrix = PackageFiles::ciWorkflow()['jobs']['tests']['strategy']['matrix'];
 
-    expect($matrix['php'])->toBe(['8.3', '8.4', '8.5'])
-        ->and($matrix['laravel'])->toBe(['12.*', '13.*'])
+    expect($matrix['php'])->toBe(['8.6'])
+        ->and($matrix['laravel'])->toBe(['13.*'])
         ->and($matrix['include'])->toBe([
-            ['laravel' => '12.*', 'testbench' => '10.*'],
             ['laravel' => '13.*', 'testbench' => '11.*'],
         ]);
 });

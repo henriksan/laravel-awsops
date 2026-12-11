@@ -9,6 +9,27 @@ While the version is 0.x, a minor release may break; see the versioning policy i
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+### Changed
+
+- **Breaking:** PHP 8.6 or newer is required (`php ^8.6`); CI runs on PHP 8.6, and the AWS kit
+  builds its image on PHP 8.6 (`--php` takes 8.6 or newer).
+- **Breaking:** Laravel 13 only (`laravel/framework ^13.0`): Pest 5, which runs on PHP 8.6, needs
+  Laravel 13's Symfony 8, so Laravel 12 can no longer be tested.
+- **Breaking:** `filament/filament ^5` is a requirement of the package, no longer a suggestion:
+  the ops console is a Filament panel.
+- The requirements name GitHub: the AWS kit deploys through GitHub Actions (OIDC to AWS) and
+  the console's Infra mode page starts a GitHub workflow with a GitHub token.
+- Development: Pest 5 (PHPUnit 13), which runs on PHP 8.6.
+- The AWS kit's image pins phpredis 6.4.0RC2: 6.3 does not compile on PHP 8.6.
+
+### Fixed
+
+- The agent answers a caller outside `ops.agent.allowed_ips` (a bare `404 Not Found`) and one
+  over `ops.agent.rate_limit` (a bare `429 Too Many Requests`, with `Retry-After`) itself instead
+  of throwing: with `APP_DEBUG` on, the app's error page carried a stack trace with its paths.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added
@@ -118,6 +139,7 @@ module? See [docs/upgrading.md](docs/upgrading.md#upgrading-from-the-infra-ops-m
 The model, the threat model and the known limitations are in
 [docs/security.md](docs/security.md).
 
-[Unreleased]: https://github.com/henriksan/laravel-awsops/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/henriksan/laravel-awsops/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/henriksan/laravel-awsops/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/henriksan/laravel-awsops/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/henriksan/laravel-awsops/releases/tag/v0.1.0

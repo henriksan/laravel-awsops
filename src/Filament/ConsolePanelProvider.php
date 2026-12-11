@@ -119,7 +119,7 @@ final class ConsolePanelProvider extends PanelProvider
                 StartSession::class,
                 AuthenticateSession::class,
                 ShareErrorsFromSession::class,
-                // Present on Laravel 12 and 13 (PreventRequestForgery is 13 only).
+                // The session's CSRF check.
                 ValidateCsrfToken::class,
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,

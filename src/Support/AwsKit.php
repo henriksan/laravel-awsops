@@ -14,7 +14,7 @@ use RuntimeException;
  */
 final class AwsKit
 {
-    public const string MinimumPhp = '8.3';
+    public const string MinimumPhp = '8.6';
 
     /**
      * The PHP minors the kit's image is built for: the FrankenPHP
@@ -23,7 +23,7 @@ final class AwsKit
      *
      * @var list<string>
      */
-    public const array SupportedPhp = ['8.3', '8.4', '8.5'];
+    public const array SupportedPhp = ['8.6'];
 
     public const string NameToken = '__AWSOPS_APP_NAME__';
 
@@ -149,7 +149,7 @@ final class AwsKit
             $minor = $match[1].'.'.$match[2];
 
             if (! in_array($minor, self::SupportedPhp, true)) {
-                throw new InvalidArgumentException("composer.json config.platform.php {$platform} is PHP {$minor}; the kit builds PHP ".self::supportedList().'.'.self::PhpHint);
+                throw new InvalidArgumentException("composer.json config.platform.php {$platform} is PHP {$minor}; the kit builds PHP ".self::listed(self::SupportedPhp).'.'.self::PhpHint);
             }
 
             foreach ($requirements as $requirement) {
@@ -195,7 +195,7 @@ final class AwsKit
             return ['version' => $match[1].'.'.$match[2], 'source' => "the running PHP {$running}; composer.json has no PHP requirement"];
         }
 
-        throw new InvalidArgumentException("composer.json and composer.lock have no PHP requirement, and the running PHP {$running} is not one the kit builds (".self::supportedList().').'.self::PhpHint);
+        throw new InvalidArgumentException("composer.json and composer.lock have no PHP requirement, and the running PHP {$running} is not one the kit builds (".self::listed(self::SupportedPhp).').'.self::PhpHint);
     }
 
     /**
@@ -218,12 +218,15 @@ final class AwsKit
         return $rendered;
     }
 
-    /** "8.3, 8.4 and 8.5" */
-    private static function supportedList(): string
+    /**
+     * "8.6", or "8.6, 8.7 and 8.8"
+     *
+     * @param  non-empty-list<string>  $all
+     */
+    private static function listed(array $all): string
     {
-        $all = self::SupportedPhp;
         $last = array_pop($all);
 
-        return implode(', ', $all).' and '.$last;
+        return $all === [] ? $last : implode(', ', $all).' and '.$last;
     }
 }

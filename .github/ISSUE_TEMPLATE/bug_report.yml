@@ -25,7 +25,7 @@ body:
     id: php-version
     attributes:
       label: PHP version
-      placeholder: '8.4'
+      placeholder: '8.6'
     validations:
       required: true
   - type: dropdown

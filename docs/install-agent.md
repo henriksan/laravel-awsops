@@ -3,14 +3,16 @@
 The agent role runs inside each app you want to watch. It answers signed requests from an ops
 console: health, queues, cache, database, schedule, Horizon and APM reads, plus a few writes
 (retry or forget a failed job, forget a cache key, run an allowed Artisan command, change an
-APM issue's status). It needs no Filament and no AWS SDK.
+APM issue's status). It needs no AWS SDK; Filament comes with the package, though the agent
+opens no panel.
 
 Back to the [documentation index](README.md).
 
 ## Requirements
 
-- PHP 8.3 or later with `ext-sodium` (Ed25519 signatures).
-- Laravel 12 or 13.
+- PHP 8.6 or later with `ext-sodium` (Ed25519 signatures).
+- Filament 5, which the package installs with it (the agent itself does not open a panel).
+- Laravel 13.
 - A cache store shared by every instance of the app (Redis on Fargate), for nonces and pairing.
 
 ## Install

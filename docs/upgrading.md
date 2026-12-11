@@ -16,6 +16,17 @@ After upgrading:
 - if you scaffolded the AWS kit, run the `aws-infra.yml` workflow with mode `keep` to apply the
   module's changes.
 
+### 0.2 to 0.3
+
+- **PHP 8.6 and Laravel 13** are required. Move the app to both first; Composer refuses 0.3 on
+  anything older.
+- **Filament 5 is a requirement of the package**: `composer require` installs it, also in an app
+  that runs only the agent. An app that required `filament/filament` itself keeps working.
+- If you scaffolded the AWS kit: rebuild the image on PHP 8.6. Set `ARG PHP_VERSION=8.6` in your
+  `Dockerfile` (or run `php artisan ops:aws:scaffold --force` and review the diff), and install
+  `redis-6.4.0RC2` instead of `redis`: phpredis 6.3 does not compile on PHP 8.6. In
+  `.github/workflows/aws-infra.yml`, set `php-version: '8.6'`.
+
 ### 0.1 to 0.2
 
 - The console has a **Settings** page behind a new permission, `settings` (default ability

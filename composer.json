@@ -32,27 +32,26 @@
         }
     ],
     "require": {
-        "php": "^8.3",
+        "php": "^8.6",
         "ext-sodium": "*",
         "brick/math": "^0.14.2|^0.15|^0.16|^0.17|^0.18|^0.19|^0.20|^1.0",
-        "laravel/framework": "^12.0|^13.0"
+        "laravel/framework": "^13.0",
+        "filament/filament": "^5"
     },
     "require-dev": {
         "aws/aws-sdk-php": "^3.300",
-        "filament/filament": "^5",
         "larastan/larastan": "^3.0",
         "laravel/fortify": "^1.40",
         "laravel/nightwatch": "^1.26",
         "laravel/pint": "^1.18",
         "nightowl/agent": "2.4.8",
-        "orchestra/testbench": "^10.0|^11.0",
-        "pestphp/pest": "^4.0",
-        "pestphp/pest-plugin-laravel": "^4.0",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.0",
+        "pestphp/pest-plugin-laravel": "^5.0",
         "rector/rector": "^2.0",
         "symfony/yaml": "^7.0|^8.0"
     },
     "suggest": {
-        "filament/filament": "Required by the console role (^5).",
         "aws/aws-sdk-php": "Required by the console role (^3).",
         "laravel/fortify": "TOTP for the default Operators implementation (^1.40).",
         "laravel/nightwatch": "Telemetry through the queue (^1.26).",

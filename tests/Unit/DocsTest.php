@@ -198,7 +198,7 @@ it('answers the common questions', function () use ($read): void {
 it('speaks of the release in the present', function () use ($read): void {
     $readme = $read('README.md');
 
-    expect($readme)->toContain('0.1.0')
+    expect($readme)->toContain('**Status:** 0.3.0')
         ->and($readme)->not->toContain('pre-release and not yet published')
         ->and($readme)->not->toContain('will be signed');
 });

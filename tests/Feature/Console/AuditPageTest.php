@@ -42,29 +42,8 @@ it('lists the audit rows on the Audit page, newest first', function (): void {
 it('writes one audit row when a page using AuditsPageViews is opened, not on its updates', function (): void {
     $this->actingAsVerifiedOperator();
 
-    $page = new class extends Component
-    {
-        use AuditsPageViews;
-
-        public int $pokes = 0;
-
-        protected static function viewAuditAction(): AuditAction
-        {
-            return AuditAction::ViewCache;
-        }
-
-        public function poke(): void
-        {
-            $this->pokes++;
-        }
-
-        public function render(): string
-        {
-            return '<div>pokes: {{ $pokes }}</div>';
-        }
-    };
-
-    $component = Livewire::test($page::class);
+    // A named class: Livewire's finder reads the class name, and an anonymous one holds a NUL byte.
+    $component = Livewire::test(AuditedPokePage::class);
 
     expect(AuditEntry::query()->where('action', AuditAction::ViewCache->value)->count())->toBe(1);
 
@@ -78,3 +57,25 @@ it('needs view', function (): void {
 
     $this->get('/ops/audit')->assertForbidden();
 });
+
+final class AuditedPokePage extends Component
+{
+    use AuditsPageViews;
+
+    public int $pokes = 0;
+
+    protected static function viewAuditAction(): AuditAction
+    {
+        return AuditAction::ViewCache;
+    }
+
+    public function poke(): void
+    {
+        $this->pokes++;
+    }
+
+    public function render(): string
+    {
+        return '<div>pokes: {{ $pokes }}</div>';
+    }
+}

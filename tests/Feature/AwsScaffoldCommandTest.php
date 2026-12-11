@@ -98,11 +98,11 @@ it('renders the name, region and PHP version', function () use ($filesUnder): vo
     expect($tfvars)->toMatch('/^name\s+= "shop"$/m')
         ->toMatch('/^region\s+= "eu-west-1"$/m')
         ->toMatch('/^domain_name\s+= "shop\.example\.com"$/m')
-        ->and((string) file_get_contents($this->dir.'/Dockerfile'))->toContain('ARG PHP_VERSION=8.3')
+        ->and((string) file_get_contents($this->dir.'/Dockerfile'))->toContain('ARG PHP_VERSION=8.6')
         ->and((string) file_get_contents($this->dir.'/aws/terraform/backend.hcl.example'))->toContain('key          = "shop/terraform.tfstate"')
         ->and((string) file_get_contents($this->dir.'/.github/workflows/aws-deploy.yml'))->toContain('APP_NAME: shop')
         ->toContain('AWS_REGION: eu-west-1')
-        ->and((string) file_get_contents($this->dir.'/.github/workflows/aws-infra.yml'))->toContain("php-version: '8.3'");
+        ->and((string) file_get_contents($this->dir.'/.github/workflows/aws-infra.yml'))->toContain("php-version: '8.6'");
 
     foreach ($filesUnder($this->dir) as $file) {
         expect((string) file_get_contents($this->dir.'/'.$file))->not->toContain('__AWSOPS_', $file);
@@ -130,7 +130,7 @@ it('overwrites with --force', function (): void {
 
     expect($exit)->toBe(0)
         ->and((string) file_get_contents($this->dir.'/Dockerfile'))
-        ->toBe(AwsKit::render((string) file_get_contents(PackageFiles::path('stubs/aws/Dockerfile')), 'shop', 'eu-west-1', '8.3'))
+        ->toBe(AwsKit::render((string) file_get_contents(PackageFiles::path('stubs/aws/Dockerfile')), 'shop', 'eu-west-1', '8.6'))
         ->and($output)->toMatch('/^\s+overwrote\s+Dockerfile$/m')
         ->and($output)->toContain('overwrote 1');
 });
@@ -212,16 +212,16 @@ it('warns without laravel/octane and not with it', function (): void {
 });
 
 it('reports where the PHP version came from', function (): void {
-    file_put_contents($this->dir.'/composer.json', '{"require":{"php":"^8.3"},"config":{"platform":{"php":"8.4.1"}}}');
+    file_put_contents($this->dir.'/composer.json', '{"require":{"php":"^8.3"},"config":{"platform":{"php":"8.6.1"}}}');
     Artisan::call('ops:aws:scaffold', ['--name' => 'shop', '--region' => 'eu-west-1']);
-    expect(Artisan::output())->toContain('PHP 8.4 (composer.json config.platform.php 8.4.1)');
+    expect(Artisan::output())->toContain('PHP 8.6 (composer.json config.platform.php 8.6.1)');
 
     (new Filesystem)->deleteDirectory($this->dir, true);
     file_put_contents($this->dir.'/composer.json', '{"require":{"php":"^8.3"}}');
-    file_put_contents($this->dir.'/composer.lock', '{"packages":[{"name":"symfony/console","require":{"php":">=8.4.1"}}],"packages-dev":[{"name":"acme/dev","require":{"php":">=8.5"}}]}');
+    file_put_contents($this->dir.'/composer.lock', '{"packages":[{"name":"symfony/console","require":{"php":">=8.6.1"}}],"packages-dev":[{"name":"acme/dev","require":{"php":">=8.7"}}]}');
     Artisan::call('ops:aws:scaffold', ['--name' => 'shop', '--region' => 'eu-west-1']);
-    expect(Artisan::output())->toContain('PHP 8.4 (composer.json require.php ^8.3 and composer.lock)')
-        ->and((string) file_get_contents($this->dir.'/Dockerfile'))->toContain('ARG PHP_VERSION=8.4');
+    expect(Artisan::output())->toContain('PHP 8.6 (composer.json require.php ^8.3 and composer.lock)')
+        ->and((string) file_get_contents($this->dir.'/Dockerfile'))->toContain('ARG PHP_VERSION=8.6');
 
     (new Filesystem)->deleteDirectory($this->dir, true);
     preg_match('/^(\d+\.\d+)/', PHP_VERSION, $running);
@@ -253,22 +253,23 @@ it('refuses when no PHP the kit builds meets the requirements', function () use 
         ->and($filesUnder($this->dir))->toBe(['composer.json']);
 
     file_put_contents($this->dir.'/composer.json', '{"require":{"php":"^8.3"}}');
-    file_put_contents($this->dir.'/composer.lock', '{"packages":[{"name":"acme/old","require":{"php":"<8.4"}},{"name":"acme/new","require":{"php":">=8.5"}}]}');
+    file_put_contents($this->dir.'/composer.lock', '{"packages":[{"name":"acme/old","require":{"php":"<8.6"}},{"name":"acme/new","require":{"php":">=8.6"}}]}');
     expect(Artisan::call('ops:aws:scaffold', ['--name' => 'shop', '--region' => 'eu-west-1']))->toBe(1);
     $output = Artisan::output();
-    expect($output)->toContain('acme/old')
-        ->and($output)->toContain('acme/new')
+    // the package that excludes 8.6 is named; acme/new allows it
+    expect($output)->toContain("acme/old '<8.6'")
+        ->and($output)->not->toContain('acme/new')
         ->and($filesUnder($this->dir))->toBe(['composer.json', 'composer.lock']);
 });
 
 it('lets --php choose when composer cannot', function (): void {
     file_put_contents($this->dir.'/composer.json', '{"require":{"php":"^8.3@dev"}}');
 
-    $exit = Artisan::call('ops:aws:scaffold', ['--name' => 'shop', '--region' => 'eu-west-1', '--php' => '8.4']);
+    $exit = Artisan::call('ops:aws:scaffold', ['--name' => 'shop', '--region' => 'eu-west-1', '--php' => '8.6']);
 
     expect($exit)->toBe(0)
-        ->and(Artisan::output())->toContain('PHP 8.4 (the --php option)')
-        ->and((string) file_get_contents($this->dir.'/Dockerfile'))->toContain('ARG PHP_VERSION=8.4');
+        ->and(Artisan::output())->toContain('PHP 8.6 (the --php option)')
+        ->and((string) file_get_contents($this->dir.'/Dockerfile'))->toContain('ARG PHP_VERSION=8.6');
 });
 
 it('refuses an invalid --php', function (string $php) use ($filesUnder): void {
