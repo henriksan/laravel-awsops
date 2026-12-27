@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Filament\Facades\Filament;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use LaravelAwsOps\Audit\AuditAction;
@@ -181,4 +183,21 @@ it('shows this console\'s own queues and failed job count, read in-process, abov
     $this->get('/ops/self/queues')
         ->assertOk()
         ->assertSeeInOrder(['data-ops-app-state="queues"', 'Queues on Console Self', 'default', 'mail', 'Failed jobs: 1', 'App\Jobs\Ship', 'RuntimeException', 'Queue depths (Redis, AWS mapping)', 'RHO', '17'], false);
+});
+
+it('splits each of the app\'s queues into waiting, delayed and running', function (): void {
+    $this->bootConsole(['app.name' => 'Console Self', 'ops.agent.queues.names' => ['reminders'], 'queue.failed' => ['driver' => 'null']]);
+    Queue::fake();
+    Carbon::setTestNow('2027-01-01 10:00:00');
+    Queue::pushOn('reminders', 'App\Jobs\SendReminder');
+    Queue::later(5, 'App\Jobs\SendReminder', '', 'reminders');
+    Carbon::setTestNow('2027-01-01 10:03:00');
+    $this->actingAsVerifiedOperator();
+
+    $this->get('/ops/self/queues')
+        ->assertOk()
+        // Queue::fake() counts a delayed job as waiting too (pendingSize is its size).
+        ->assertSeeInOrder(['Waiting', 'Delayed', 'Running', 'Oldest waiting', 'Total', 'data-ops-queue="reminders"', '<td class="io-mono">reminders</td>', '<td>2</td>', '<td>1</td>', '<td>0</td>', '<td>3m ago</td>', '<td>2</td>'], false);
+
+    Carbon::setTestNow();
 });

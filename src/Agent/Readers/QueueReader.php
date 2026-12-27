@@ -18,7 +18,11 @@ use Throwable;
  *
  * For a Redis queue, size() runs Laravel's own read-only Lua script
  * (LLEN plus ZCARD of the delayed and reserved sets) on the host's queue
- * connection; it writes nothing.
+ * connection, and the split reads the same keys one by one: waiting
+ * (LLEN), delayed (ZCARD :delayed, e.g. jobs scheduled for later),
+ * running (ZCARD :reserved) and the oldest waiting job's createdAt (LINDEX
+ * 0, of which only that time leaves). It writes nothing. A count that
+ * cannot be read is null; the others still answer.
  */
 final class QueueReader
 {
@@ -31,10 +35,7 @@ final class QueueReader
         return ReadOutcome::ok([
             'connection' => $connection,
             'driver' => self::stringOrNull(config("queue.connections.{$connection}.driver")),
-            'queues' => array_map(static fn (string $name): array => [
-                'name' => $name,
-                'size' => self::size($connection, $name),
-            ], self::queueNames($connection)),
+            'queues' => array_map(static fn (string $name): array => self::queue($connection, $name), self::queueNames($connection)),
             'failed' => self::failed(),
         ]);
     }
@@ -69,10 +70,41 @@ final class QueueReader
         return [is_string($default) && $default !== '' ? $default : 'default'];
     }
 
-    private static function size(string $connection, string $name): ?int
+    /**
+     * @return array{name: string, size: ?int, waiting: ?int, delayed: ?int, running: ?int, oldest_waiting_at: ?string}
+     */
+    private static function queue(string $connection, string $name): array
+    {
+        return [
+            'name' => $name,
+            'size' => self::count(static fn (): mixed => Queue::connection($connection)->size($name)),
+            'waiting' => self::count(static fn (): mixed => Queue::connection($connection)->pendingSize($name)),
+            'delayed' => self::count(static fn (): mixed => Queue::connection($connection)->delayedSize($name)),
+            'running' => self::count(static fn (): mixed => Queue::connection($connection)->reservedSize($name)),
+            'oldest_waiting_at' => self::oldestWaiting($connection, $name),
+        ];
+    }
+
+    /**
+     * @param  callable(): mixed  $read
+     */
+    private static function count(callable $read): ?int
     {
         try {
-            return (int) Queue::connection($connection)->size($name);
+            $value = $read();
+
+            return is_numeric($value) ? (int) $value : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private static function oldestWaiting(string $connection, string $name): ?string
+    {
+        try {
+            $created = Queue::connection($connection)->creationTimeOfOldestPendingJob($name);
+
+            return is_numeric($created) ? Carbon::createFromTimestamp((int) $created)->toIso8601String() : null;
         } catch (Throwable) {
             return null;
         }

@@ -2,7 +2,7 @@
 
 Self-monitoring, a multi-app ops console, telemetry through the queue, and an AWS Fargate kit for Laravel.
 
-> **Status:** 0.3.0 — 0.x minors may break, see the
+> **Status:** 0.3.1 — 0.x minors may break, see the
 > [versioning policy](CONTRIBUTING.md#versioning).
 
 ## Two roles

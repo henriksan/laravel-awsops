@@ -9,6 +9,12 @@ While the version is 0.x, a minor release may break; see the versioning policy i
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
+### Added
+
+- Queues: the agent splits each queue into waiting, delayed and running jobs and the oldest waiting job's age (Laravel's pendingSize, delayedSize, reservedSize and creationTimeOfOldestPendingJob), and the console's Queues page shows them; `size` stays for older consoles, and the page shows dashes for an older agent.
+
 ## [0.3.0] - 2026-12-11
 
 ### Changed
@@ -139,7 +145,8 @@ module? See [docs/upgrading.md](docs/upgrading.md#upgrading-from-the-infra-ops-m
 The model, the threat model and the known limitations are in
 [docs/security.md](docs/security.md).
 
-[Unreleased]: https://github.com/henriksan/laravel-awsops/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/henriksan/laravel-awsops/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/henriksan/laravel-awsops/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/henriksan/laravel-awsops/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/henriksan/laravel-awsops/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/henriksan/laravel-awsops/releases/tag/v0.1.0

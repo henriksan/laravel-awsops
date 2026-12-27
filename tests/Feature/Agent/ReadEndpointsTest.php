@@ -61,7 +61,11 @@ it('lists queue depths', function () use ($noFailedJobs): void {
     $response = $this->agentGet('v1/queues');
 
     $response->assertOk()->assertJsonPath('state', 'ok')
-        ->assertJsonPath('data.queues', [['name' => 'default', 'size' => 2]])
+        ->assertJsonPath('data.queues.0.name', 'default')
+        ->assertJsonPath('data.queues.0.size', 2)
+        ->assertJsonPath('data.queues.0.waiting', 2)
+        ->assertJsonPath('data.queues.0.delayed', 0)
+        ->assertJsonPath('data.queues.0.running', 0)
         ->assertJsonPath('data.failed', ['count' => 0, 'jobs' => []]);
     $this->assertAgentSigned($response);
 });
@@ -72,7 +76,10 @@ it('reads the configured queue names', function () use ($noFailedJobs): void {
     Queue::pushOn('low', 'App\Jobs\One');
 
     $this->agentGet('v1/queues')->assertOk()
-        ->assertJsonPath('data.queues', [['name' => 'high', 'size' => 0], ['name' => 'low', 'size' => 1]]);
+        ->assertJsonPath('data.queues.0.name', 'high')
+        ->assertJsonPath('data.queues.0.size', 0)
+        ->assertJsonPath('data.queues.1.name', 'low')
+        ->assertJsonPath('data.queues.1.waiting', 1);
 });
 
 it('lists failed jobs newest first, class only', function () use ($useFailedJobsTable): void {
@@ -123,6 +130,26 @@ it('keeps the queue read alive when a size fails', function () use ($noFailedJob
                 {
                     throw new RuntimeException(SECRET);
                 }
+
+                public function pendingSize($queue = null): int
+                {
+                    throw new RuntimeException(SECRET);
+                }
+
+                public function delayedSize($queue = null): int
+                {
+                    throw new RuntimeException(SECRET);
+                }
+
+                public function reservedSize($queue = null): int
+                {
+                    throw new RuntimeException(SECRET);
+                }
+
+                public function creationTimeOfOldestPendingJob($queue = null): ?int
+                {
+                    throw new RuntimeException(SECRET);
+                }
             };
         }
     });
@@ -132,8 +159,54 @@ it('keeps the queue read alive when a size fails', function () use ($noFailedJob
     $response->assertOk()->assertJsonPath('state', 'ok')
         ->assertJsonPath('data.connection', 'broken')
         ->assertJsonPath('data.driver', 'broken')
-        ->assertJsonPath('data.queues', [['name' => 'default', 'size' => null]]);
+        ->assertJsonPath('data.queues', [['name' => 'default', 'size' => null, 'waiting' => null, 'delayed' => null, 'running' => null, 'oldest_waiting_at' => null]]);
     expect($response->getContent())->not->toContain(SECRET);
+});
+
+it('splits a Redis queue into waiting, delayed and running', function () use ($noFailedJobs): void {
+    $this->bootAgent(config: [...$noFailedJobs, 'ops.agent.queues.connection' => 'split']);
+
+    app('queue')->extend('split', static fn (): ConnectorInterface => new class implements ConnectorInterface
+    {
+        public function connect(array $config): QueueContract
+        {
+            return new class extends NullQueue
+            {
+                public function size($queue = null): int
+                {
+                    return 9;
+                }
+
+                public function pendingSize($queue = null): int
+                {
+                    return 2;
+                }
+
+                public function delayedSize($queue = null): int
+                {
+                    return 6;
+                }
+
+                public function reservedSize($queue = null): int
+                {
+                    return 1;
+                }
+
+                public function creationTimeOfOldestPendingJob($queue = null): int
+                {
+                    return 1798797600;
+                }
+            };
+        }
+    });
+    config(['queue.connections.split' => ['driver' => 'split']]);
+
+    $this->agentGet('v1/queues')->assertOk()
+        ->assertJsonPath('data.queues.0.size', 9)
+        ->assertJsonPath('data.queues.0.waiting', 2)
+        ->assertJsonPath('data.queues.0.delayed', 6)
+        ->assertJsonPath('data.queues.0.running', 1)
+        ->assertJsonPath('data.queues.0.oldest_waiting_at', '2027-01-01T10:00:00+00:00');
 });
 
 it('reads a non-Redis cache store', function (): void {

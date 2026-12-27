@@ -15,10 +15,18 @@
                     <x-slot name="description">Connection <span class="io-mono">{{ $queuesData['connection'] ?? '—' }}</span> · driver <span class="io-mono">{{ $queuesData['driver'] ?? '—' }}</span></x-slot>
                     <div class="io-scroll">
                         <table class="io-table">
-                            <thead><tr><th>Queue</th><th>Size</th></tr></thead>
+                            {{-- An agent before 0.3.1 sends only the total (size). --}}
+                            <thead><tr><th>Queue</th><th>Waiting</th><th>Delayed</th><th>Running</th><th>Oldest waiting</th><th>Total</th></tr></thead>
                             <tbody>
                                 @foreach ($queuesData['queues'] ?? [] as $queue)
-                                    <tr><td class="io-mono">{{ $queue['name'] ?? '—' }}</td><td>{{ $queue['size'] ?? '—' }}</td></tr>
+                                    <tr data-ops-queue="{{ $queue['name'] ?? '' }}">
+                                        <td class="io-mono">{{ $queue['name'] ?? '—' }}</td>
+                                        <td>{{ $queue['waiting'] ?? '—' }}</td>
+                                        <td>{{ $queue['delayed'] ?? '—' }}</td>
+                                        <td>{{ $queue['running'] ?? '—' }}</td>
+                                        <td>{{ isset($queue['oldest_waiting_at']) && is_string($queue['oldest_waiting_at']) ? \Illuminate\Support\Carbon::parse($queue['oldest_waiting_at'])->diffForHumans(short: true) : '—' }}</td>
+                                        <td>{{ $queue['size'] ?? '—' }}</td>
+                                    </tr>
                                 @endforeach
                             </tbody>
                         </table>
