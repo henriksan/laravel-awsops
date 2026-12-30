@@ -9,6 +9,21 @@ While the version is 0.x, a minor release may break; see the versioning policy i
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-30
+
+### Security
+
+- Livewire older than 4.4.14 is refused (a Composer `conflict`): Livewire 4.3.2 to 4.4.13, which
+  Filament brings in, allows remote code execution through paginated components
+  ([GHSA-cj62-77f8-5j8p](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p)).
+  An app with an older Livewire updates with
+  `composer update henriksan/laravel-awsops livewire/livewire "symfony/*" -W`.
+
+### Fixed
+
+- Laravel 13.50 and newer: Artisan commands and tests no longer fail with "Call to private method
+  OpsServiceProvider::bootConsole()". Laravel now calls a provider's method of that name itself.
+
 ## [0.3.1] - 2026-12-27
 
 ### Added
@@ -145,7 +160,8 @@ module? See [docs/upgrading.md](docs/upgrading.md#upgrading-from-the-infra-ops-m
 The model, the threat model and the known limitations are in
 [docs/security.md](docs/security.md).
 
-[Unreleased]: https://github.com/henriksan/laravel-awsops/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/henriksan/laravel-awsops/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/henriksan/laravel-awsops/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/henriksan/laravel-awsops/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/henriksan/laravel-awsops/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/henriksan/laravel-awsops/compare/v0.1.0...v0.2.0

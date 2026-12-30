@@ -2,7 +2,7 @@
 
 Self-monitoring, a multi-app ops console, telemetry through the queue, and an AWS Fargate kit for Laravel.
 
-> **Status:** 0.3.1 — 0.x minors may break, see the
+> **Status:** 0.3.2 — 0.x minors may break, see the
 > [versioning policy](CONTRIBUTING.md#versioning).
 
 ## Two roles
@@ -30,6 +30,8 @@ Both roles are off by default and are independent of each other.
 - Laravel 13
 - Filament 5 (`filament/filament ^5`, installed with the package): the ops console is a Filament
   panel
+- Livewire 4.4.14 or newer, which comes with Filament: older versions have a critical security
+  hole, and Composer refuses them
 - Console role: `aws/aws-sdk-php ^3` and `ext-intl`
 - AWS: the app's repository on GitHub. The AWS kit deploys through GitHub Actions (OIDC to AWS,
   no stored AWS keys), and the console's Infra mode page switches modes by starting a GitHub

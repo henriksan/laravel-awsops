@@ -26,6 +26,10 @@ it('requires PHP ^8.6, ext-sodium, Laravel 13, Filament 5 and brick/math only', 
         ->and(PackageFiles::majors($require['laravel/framework']))->toBe([13]);
 });
 
+it('refuses Livewire with the remote code execution hole (GHSA-cj62-77f8-5j8p)', function (): void {
+    expect(PackageFiles::composer()['conflict'] ?? [])->toBe(['livewire/livewire' => '<4.4.14']);
+});
+
 it('requires Filament for every install, not as a suggestion or a dev dependency', function (): void {
     $manifest = PackageFiles::composer();
 

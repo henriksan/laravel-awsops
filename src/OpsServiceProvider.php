@@ -213,7 +213,7 @@ final class OpsServiceProvider extends ServiceProvider
         }
 
         if ($console) {
-            $this->bootConsole();
+            $this->bootConsoleRole();
         }
     }
 
@@ -248,7 +248,8 @@ final class OpsServiceProvider extends ServiceProvider
         }
     }
 
-    private function bootConsole(): void
+    /** Not named bootConsole: Laravel 13.50 calls a provider's method of that name itself. */
+    private function bootConsoleRole(): void
     {
         $this->loadViewsFrom(__DIR__.'/../resources/views', self::ViewNamespace);
 
